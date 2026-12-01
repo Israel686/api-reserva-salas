@@ -1,5 +1,6 @@
 import express from "express";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware.js";
+import { authRoutes } from "./routes/auth.routes.js";
 import { roomRoutes } from "./routes/room.routes.js";
 import { userRoutes } from "./routes/user.routes.js";
 
@@ -10,6 +11,8 @@ app.use(express.json());
 app.get("/health", (_req, res) => {
   res.status(200).json({ status: "ok" });
 });
+
+app.use("/auth", authRoutes);
 
 app.use("/rooms", roomRoutes);
 
