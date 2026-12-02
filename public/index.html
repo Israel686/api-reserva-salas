@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API de Reserva de Salas</title>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>API de Reserva de Salas</h1>
+    <p><button id="health" type="button">Verificar API</button></p>
+
+    <form id="account">
+      <fieldset>
+        <legend>Conta</legend>
+        <p>
+          <label>Nome (para cadastro) <input name="name" autocomplete="name"></label>
+        </p>
+        <p>
+          <label>E-mail <input name="email" type="email" autocomplete="username" required></label>
+        </p>
+        <p>
+          <label>Senha <input name="password" type="password" required></label>
+        </p>
+        <button name="action" value="login">Entrar</button>
+        <button name="action" value="register">Cadastrar</button>
+        <button id="profile" type="button">Meu perfil</button>
+      </fieldset>
+    </form>
+
+    <form id="rooms">
+      <fieldset>
+        <legend>Salas</legend>
+        <p><button id="list" type="button">Listar salas</button></p>
+        <p>
+          <label>ID da sala <input name="id" type="number" min="1" max="2147483647"></label>
+        </p>
+        <p>
+          <label>Número <input name="number" type="number" min="1" max="2147483647"></label>
+        </p>
+        <p>
+          <label>Tipo
+            <select name="type">
+              <option value="">Selecione</option>
+              <option value="CLASSROOM">Sala de aula</option>
+              <option value="LABORATORY">Laboratório</option>
+            </select>
+          </label>
+        </p>
+        <p>
+          <label>Situação
+            <select name="active">
+              <option value="">Não enviar</option>
+              <option value="true">Ativa</option>
+              <option value="false">Inativa</option>
+            </select>
+          </label>
+        </p>
+        <button name="action" value="POST">Criar</button>
+        <button name="action" value="GET" formnovalidate>Buscar por ID</button>
+        <button name="action" value="PATCH">Atualizar</button>
+        <button name="action" value="DELETE" formnovalidate>Excluir por ID</button>
+      </fieldset>
+    </form>
+
+    <h2>Resposta da API</h2>
+    <pre id="result" role="status">Clique em um botão para enviar uma requisição.</pre>
+  </main>
+</body>
+</html>

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import express from "express";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware.js";
 import { authRoutes } from "./routes/auth.routes.js";
@@ -17,6 +18,8 @@ app.use("/auth", authRoutes);
 app.use("/rooms", roomRoutes);
 
 app.use("/users", userRoutes);
+
+app.use("/demo", express.static(fileURLToPath(new URL("../public/", import.meta.url))));
 
 app.use(notFoundHandler);
 app.use(errorHandler);
