@@ -1,4 +1,3 @@
-// O token fica só nesta variável (memória da aba). Recarregar a página apaga o login.
 const estado = { token: "", usuario: null, salas: [], editandoId: null };
 
 const TIPOS = { CLASSROOM: "Sala de aula", LABORATORY: "Laboratório" };
@@ -8,8 +7,6 @@ const $ = (id) => document.getElementById(id);
 const formLogin = $("form-login");
 const formCadastro = $("form-cadastro");
 const formSala = $("form-sala");
-
-// ---------- Comunicação com a API ----------
 
 async function api(metodo, rota, corpo) {
   const headers = {};
@@ -55,8 +52,6 @@ function mensagemDe(dados) {
   return dados.message ?? "";
 }
 
-// ---------- Painel "Resposta da API" ----------
-
 function mostrarResposta(metodo, rota, status, dados, ok = false) {
   const linha = $("resposta-linha");
   const corpo = $("resposta-corpo");
@@ -76,7 +71,6 @@ function mostrarResposta(metodo, rota, status, dados, ok = false) {
     return;
   }
 
-  // O token não é exibido na tela: só avisamos que ele foi recebido e guardado.
   const exibido = rota === "/auth/login" && dados.token ? { ...dados, token: "(recebido e guardado em memória)" } : dados;
   corpo.textContent = JSON.stringify(exibido, null, 2);
 }
@@ -93,8 +87,6 @@ function limparMensagens() {
   mostrarMensagem("salas-msg", "", "ok");
 }
 
-// ---------- Estado da API ----------
-
 async function verificarApi() {
   const selo = $("api-status");
   selo.textContent = "Verificando API...";
@@ -109,8 +101,6 @@ async function verificarApi() {
     selo.className = "badge erro";
   }
 }
-
-// ---------- Conta ----------
 
 function ehAdmin() {
   return estado.usuario?.role === "ADMIN";
@@ -201,8 +191,6 @@ formCadastro.onsubmit = async (evento) => {
 $("perfil").onclick = () => api("GET", "/auth/me");
 $("sair").onclick = () => sair();
 $("health").onclick = verificarApi;
-
-// ---------- Salas ----------
 
 async function carregarSalas() {
   const resultado = await api("GET", "/rooms");
@@ -329,8 +317,6 @@ async function excluirSala(sala) {
 $("atualizar").onclick = carregarSalas;
 $("cancelar-edicao").onclick = cancelarEdicao;
 $("mostrar-admin").onchange = atualizarPermissoes;
-
-// ---------- Início ----------
 
 atualizarTela();
 verificarApi();
