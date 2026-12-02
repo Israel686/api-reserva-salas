@@ -98,15 +98,33 @@ Projeto desenvolvido como avaliação prática da disciplina de Desenvolvimento 
 
 ## Endpoints
 
+### Autenticação (`/auth`)
+
+| Método | Rota          | Descrição                          | Acesso   | Respostas           |
+| ------ | ------------- | ---------------------------------- | -------- | ------------------- |
+| `POST` | `/auth/login` | Faz login e devolve um token JWT   | Público  | `200`, `400`, `401` |
+| `GET`  | `/auth/me`    | Devolve o usuário do token         | Logado   | `200`, `401`        |
+
+Corpo de `POST /auth/login`:
+
+```json
+{ "email": "admin@exemplo.com", "password": "sua-senha" }
+```
+
+As rotas protegidas exigem o cabeçalho `Authorization: Bearer <token>`. O token expira conforme `JWT_EXPIRES_IN`.
+
+- `401`: token ausente, malformado, inválido ou expirado
+- `403`: token válido, mas o papel do usuário não tem permissão para a ação
+
 ### Salas (`/rooms`)
 
-| Método   | Rota         | Descrição                | Respostas                |
-| -------- | ------------ | ------------------------ | ------------------------ |
-| `GET`    | `/rooms`     | Lista todas as salas     | `200`                    |
-| `GET`    | `/rooms/:id` | Busca uma sala por id    | `200`, `400`, `404`      |
-| `POST`   | `/rooms`     | Cria uma sala            | `201`, `400`, `409`      |
-| `PATCH`  | `/rooms/:id` | Atualização parcial      | `200`, `400`, `404`, `409` |
-| `DELETE` | `/rooms/:id` | Remove uma sala          | `204`, `400`, `404`, `409` |
+| Método   | Rota         | Descrição                | Acesso  | Respostas                         |
+| -------- | ------------ | ------------------------ | ------- | --------------------------------- |
+| `GET`    | `/rooms`     | Lista todas as salas     | Logado  | `200`, `401`                      |
+| `GET`    | `/rooms/:id` | Busca uma sala por id    | Logado  | `200`, `400`, `401`, `404`        |
+| `POST`   | `/rooms`     | Cria uma sala            | `ADMIN` | `201`, `400`, `401`, `403`, `409` |
+| `PATCH`  | `/rooms/:id` | Atualização parcial      | `ADMIN` | `200`, `400`, `401`, `403`, `404`, `409` |
+| `DELETE` | `/rooms/:id` | Remove uma sala          | `ADMIN` | `204`, `400`, `401`, `403`, `404`, `409` |
 
 Corpo de `POST /rooms`:
 
@@ -239,6 +257,7 @@ A requisição percorre as camadas nesta ordem: **rota → controller → servic
 - CRUD de salas com validação Zod, unicidade por `type`+`number` e bloqueio de exclusão de sala com reservas
 - Tratamento centralizado de erros, traduzindo `AppError`, erros do Zod e violações de constraint do Prisma (`P2002`, `P2003`, `P2025`) para os códigos HTTP corretos
 - Seed idempotente do usuário administrador inicial, com senha em hash bcrypt
+- Cadastro de usuários, login com JWT e autorização por papel: consultar salas exige login, e criar, alterar ou remover salas exige `ADMIN`
 - Endpoint de verificação de saúde (`/health`)
 - Suíte de testes com Vitest e Supertest, cobrindo o CRUD de salas de ponta a ponta contra um banco PostgreSQL dedicado
 
