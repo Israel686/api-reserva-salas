@@ -1,73 +1,336 @@
-const conta = document.querySelector("#account");
-const salas = document.querySelector("#rooms");
-const campoId = salas.elements.namedItem("id");
-const resultado = document.querySelector("#result");
+// O token fica só nesta variável (memória da aba). Recarregar a página apaga o login.
+const estado = { token: "", usuario: null, salas: [], editandoId: null };
 
-let token = "";
+const TIPOS = { CLASSROOM: "Sala de aula", LABORATORY: "Laboratório" };
 
-async function enviar(metodo, rota, corpo) {
+const $ = (id) => document.getElementById(id);
+
+const formLogin = $("form-login");
+const formCadastro = $("form-cadastro");
+const formSala = $("form-sala");
+
+// ---------- Comunicação com a API ----------
+
+async function api(metodo, rota, corpo) {
+  const headers = {};
+  if (corpo !== undefined) headers["Content-Type"] = "application/json";
+  if (estado.token) headers.Authorization = `Bearer ${estado.token}`;
+
+  let resposta;
   try {
-    const headers = { "Content-Type": "application/json" };
-    if (token) headers.Authorization = `Bearer ${token}`;
-
-    const resposta = await fetch(rota, {
+    resposta = await fetch(rota, {
       method: metodo,
       headers,
-      body: JSON.stringify(corpo),
+      body: corpo === undefined ? undefined : JSON.stringify(corpo),
     });
-
-    let dados = resposta.status === 204 ? null : await resposta.json();
-
-    if (rota === "/auth/login") {
-      token = resposta.ok ? dados.token : "";
-      if (resposta.ok) dados = dados.user;
-    }
-
-    const detalhe = dados === null ? "Sem conteúdo" : JSON.stringify(dados, null, 2);
-    resultado.textContent = `${metodo} ${rota}\nHTTP ${resposta.status}\n\n${detalhe}`;
-
-    return resposta.ok ? dados : null;
   } catch {
-    resultado.textContent = "Não foi possível ler a resposta. Verifique se a API está rodando.";
+    mostrarResposta(metodo, rota, null, null);
+    return { ok: false, status: 0, dados: null, mensagem: "Não foi possível falar com a API. Verifique se ela está rodando." };
+  }
+
+  let dados = null;
+  if (resposta.status !== 204) {
+    try {
+      dados = await resposta.json();
+    } catch {
+      dados = null;
+    }
+  }
+
+  mostrarResposta(metodo, rota, resposta.status, dados, resposta.ok);
+
+  if (resposta.status === 401 && estado.token && rota !== "/auth/login") {
+    sair("Sua sessão expirou ou o token é inválido. Entre novamente.");
+  }
+
+  return { ok: resposta.ok, status: resposta.status, dados, mensagem: mensagemDe(dados) };
+}
+
+function mensagemDe(dados) {
+  if (!dados) return "";
+  if (Array.isArray(dados.errors) && dados.errors.length > 0) {
+    const detalhes = dados.errors.map((erro) => `${erro.field}: ${erro.message}`).join("; ");
+    return `${dados.message}. ${detalhes}`;
+  }
+  return dados.message ?? "";
+}
+
+// ---------- Painel "Resposta da API" ----------
+
+function mostrarResposta(metodo, rota, status, dados, ok = false) {
+  const linha = $("resposta-linha");
+  const corpo = $("resposta-corpo");
+
+  if (status === null) {
+    linha.textContent = `${metodo} ${rota} → sem resposta`;
+    linha.className = "resposta-linha erro";
+    corpo.textContent = "";
+    return;
+  }
+
+  linha.textContent = `${metodo} ${rota} → HTTP ${status}`;
+  linha.className = `resposta-linha ${ok ? "ok" : "erro"}`;
+
+  if (dados === null) {
+    corpo.textContent = "(sem conteúdo)";
+    return;
+  }
+
+  // O token não é exibido na tela: só avisamos que ele foi recebido e guardado.
+  const exibido = rota === "/auth/login" && dados.token ? { ...dados, token: "(recebido e guardado em memória)" } : dados;
+  corpo.textContent = JSON.stringify(exibido, null, 2);
+}
+
+function mostrarMensagem(id, texto, tipo) {
+  const elemento = $(id);
+  elemento.textContent = texto;
+  elemento.className = `mensagem ${tipo}`;
+  elemento.hidden = !texto;
+}
+
+function limparMensagens() {
+  mostrarMensagem("conta-msg", "", "ok");
+  mostrarMensagem("salas-msg", "", "ok");
+}
+
+// ---------- Estado da API ----------
+
+async function verificarApi() {
+  const selo = $("api-status");
+  selo.textContent = "Verificando API...";
+  selo.className = "badge";
+
+  const resultado = await api("GET", "/health");
+  if (resultado.ok) {
+    selo.textContent = "API online";
+    selo.className = "badge ok";
+  } else {
+    selo.textContent = "API offline";
+    selo.className = "badge erro";
   }
 }
 
-conta.onsubmit = (evento) => {
-  evento.preventDefault();
-  const { name, email, password } = Object.fromEntries(new FormData(conta));
+// ---------- Conta ----------
 
-  if (evento.submitter?.value === "register") {
-    enviar("POST", "/users", { name, email, password });
-  } else {
-    enviar("POST", "/auth/login", { email, password });
+function ehAdmin() {
+  return estado.usuario?.role === "ADMIN";
+}
+
+function mostrarAcoesDeAdmin() {
+  return ehAdmin() || $("mostrar-admin").checked;
+}
+
+function atualizarTela() {
+  const logado = Boolean(estado.usuario);
+
+  $("area-visitante").hidden = logado;
+  $("area-logado").hidden = !logado;
+  $("salas-aviso").hidden = logado;
+  $("area-salas").hidden = !logado;
+
+  if (logado) {
+    $("usuario-nome").textContent = estado.usuario.name;
+    $("usuario-email").textContent = estado.usuario.email;
+
+    const papel = $("usuario-papel");
+    papel.textContent = estado.usuario.role;
+    papel.className = `badge ${ehAdmin() ? "admin" : ""}`;
   }
-};
 
-salas.onsubmit = async (evento) => {
+  atualizarPermissoes();
+}
+
+function atualizarPermissoes() {
+  const acoes = mostrarAcoesDeAdmin();
+
+  $("aviso-papel").hidden = !estado.usuario || ehAdmin();
+  formSala.hidden = !acoes;
+  $("coluna-acoes").hidden = !acoes;
+
+  renderizarSalas();
+}
+
+function sair(motivo = "") {
+  estado.token = "";
+  estado.usuario = null;
+  estado.salas = [];
+  $("mostrar-admin").checked = false;
+  cancelarEdicao();
+  atualizarTela();
+  limparMensagens();
+  if (motivo) mostrarMensagem("conta-msg", motivo, "erro");
+}
+
+formLogin.onsubmit = async (evento) => {
   evento.preventDefault();
+  limparMensagens();
 
-  const metodo = evento.submitter?.value ?? "POST";
-  if (metodo !== "POST" && (!campoId.value || !campoId.reportValidity())) {
-    resultado.textContent = "Informe um ID de sala válido.";
+  const { email, password } = Object.fromEntries(new FormData(formLogin));
+  const resultado = await api("POST", "/auth/login", { email, password });
+
+  if (!resultado.ok) {
+    mostrarMensagem("conta-msg", resultado.mensagem || "Não foi possível entrar.", "erro");
     return;
   }
 
-  const rota = metodo === "POST" ? "/rooms" : `/rooms/${campoId.value}`;
-  if (metodo === "GET" || metodo === "DELETE") {
-    await enviar(metodo, rota);
+  estado.token = resultado.dados.token;
+  estado.usuario = resultado.dados.user;
+  formLogin.reset();
+  atualizarTela();
+  await carregarSalas();
+};
+
+formCadastro.onsubmit = async (evento) => {
+  evento.preventDefault();
+  limparMensagens();
+
+  const { name, email, password } = Object.fromEntries(new FormData(formCadastro));
+  const resultado = await api("POST", "/users", { name, email, password });
+
+  if (!resultado.ok) {
+    mostrarMensagem("conta-msg", resultado.mensagem || "Não foi possível cadastrar.", "erro");
     return;
   }
 
-  const { number, type, active } = Object.fromEntries(new FormData(salas));
-  const corpo = {};
-  if (number) corpo.number = Number(number);
-  if (type) corpo.type = type;
-  if (active) corpo.active = active === "true";
-
-  const sala = await enviar(metodo, rota, corpo);
-  if (metodo === "POST" && sala) campoId.value = sala.id;
+  formCadastro.reset();
+  formLogin.elements.namedItem("email").value = resultado.dados.email;
+  formLogin.elements.namedItem("password").focus();
+  mostrarMensagem("conta-msg", 'Conta criada. Agora entre com ela no formulário "Entrar".', "ok");
 };
 
-document.querySelector("#health").onclick = () => enviar("GET", "/health");
-document.querySelector("#profile").onclick = () => enviar("GET", "/auth/me");
-document.querySelector("#list").onclick = () => enviar("GET", "/rooms");
+$("perfil").onclick = () => api("GET", "/auth/me");
+$("sair").onclick = () => sair();
+$("health").onclick = verificarApi;
+
+// ---------- Salas ----------
+
+async function carregarSalas() {
+  const resultado = await api("GET", "/rooms");
+
+  if (!resultado.ok) {
+    if (resultado.status !== 401) {
+      mostrarMensagem("salas-msg", resultado.mensagem || "Não foi possível carregar as salas.", "erro");
+    }
+    return;
+  }
+
+  estado.salas = resultado.dados;
+  renderizarSalas();
+}
+
+function celula(texto) {
+  const td = document.createElement("td");
+  td.textContent = texto;
+  return td;
+}
+
+function botao(texto, classe, aoClicar) {
+  const elemento = document.createElement("button");
+  elemento.type = "button";
+  elemento.textContent = texto;
+  elemento.className = `pequeno ${classe}`;
+  elemento.onclick = aoClicar;
+  return elemento;
+}
+
+function renderizarSalas() {
+  const corpo = $("salas-corpo");
+  const acoes = mostrarAcoesDeAdmin();
+
+  corpo.replaceChildren();
+  $("salas-vazio").hidden = !estado.usuario || estado.salas.length > 0;
+
+  for (const sala of estado.salas) {
+    const linha = document.createElement("tr");
+    if (sala.id === estado.editandoId) linha.className = "editando";
+
+    linha.append(
+      celula(sala.id),
+      celula(TIPOS[sala.type] ?? sala.type),
+      celula(sala.number),
+      celula(sala.active ? "Ativa" : "Inativa"),
+    );
+
+    if (acoes) {
+      const colunaAcoes = document.createElement("td");
+      colunaAcoes.className = "acoes";
+      colunaAcoes.append(
+        botao("Editar", "secundario", () => iniciarEdicao(sala)),
+        botao("Excluir", "perigo", () => excluirSala(sala)),
+      );
+      linha.append(colunaAcoes);
+    }
+
+    corpo.append(linha);
+  }
+}
+
+function iniciarEdicao(sala) {
+  estado.editandoId = sala.id;
+  formSala.elements.namedItem("number").value = sala.number;
+  formSala.elements.namedItem("type").value = sala.type;
+  formSala.elements.namedItem("active").value = String(sala.active);
+
+  $("form-sala-titulo").textContent = `Editar sala #${sala.id}`;
+  $("salvar-sala").textContent = "Salvar alterações";
+  $("cancelar-edicao").hidden = false;
+  mostrarMensagem("salas-msg", "", "ok");
+  renderizarSalas();
+  formSala.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function cancelarEdicao() {
+  estado.editandoId = null;
+  formSala.reset();
+  $("form-sala-titulo").textContent = "Nova sala";
+  $("salvar-sala").textContent = "Criar sala";
+  $("cancelar-edicao").hidden = true;
+  renderizarSalas();
+}
+
+formSala.onsubmit = async (evento) => {
+  evento.preventDefault();
+  mostrarMensagem("salas-msg", "", "ok");
+
+  const { number, type, active } = Object.fromEntries(new FormData(formSala));
+  const corpo = { number: Number(number), type, active: active === "true" };
+  const editando = estado.editandoId !== null;
+
+  const resultado = editando
+    ? await api("PATCH", `/rooms/${estado.editandoId}`, corpo)
+    : await api("POST", "/rooms", corpo);
+
+  if (!resultado.ok) {
+    mostrarMensagem("salas-msg", resultado.mensagem || "Não foi possível salvar a sala.", "erro");
+    return;
+  }
+
+  mostrarMensagem("salas-msg", editando ? "Sala atualizada." : "Sala criada.", "ok");
+  cancelarEdicao();
+  await carregarSalas();
+};
+
+async function excluirSala(sala) {
+  const nome = `${TIPOS[sala.type] ?? sala.type} ${sala.number}`;
+  if (!confirm(`Excluir "${nome}"? Esta ação não pode ser desfeita.`)) return;
+
+  const resultado = await api("DELETE", `/rooms/${sala.id}`);
+
+  if (!resultado.ok) {
+    mostrarMensagem("salas-msg", resultado.mensagem || "Não foi possível excluir a sala.", "erro");
+    return;
+  }
+
+  if (estado.editandoId === sala.id) cancelarEdicao();
+  mostrarMensagem("salas-msg", "Sala excluída.", "ok");
+  await carregarSalas();
+}
+
+$("atualizar").onclick = carregarSalas;
+$("cancelar-edicao").onclick = cancelarEdicao;
+$("mostrar-admin").onchange = atualizarPermissoes;
+
+// ---------- Início ----------
+
+atualizarTela();
+verificarApi();

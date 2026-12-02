@@ -4,68 +4,113 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>API de Reserva de Salas</title>
+  <link rel="stylesheet" href="./style.css">
   <script src="./app.js" defer></script>
 </head>
 <body>
+  <header class="topo">
+    <div>
+      <h1>API de Reserva de Salas</h1>
+      <p class="sub">Página de demonstração da API</p>
+    </div>
+  </header>
+
   <main>
-    <h1>API de Reserva de Salas</h1>
-    <p><button id="health" type="button">Verificar API</button></p>
+    <section class="cartao" aria-labelledby="titulo-conta">
+      <h2 id="titulo-conta"><span class="passo">1</span> Conta</h2>
 
-    <form id="account">
-      <fieldset>
-        <legend>Conta</legend>
-        <p>
-          <label>Nome (para cadastro) <input name="name" autocomplete="name"></label>
-        </p>
-        <p>
-          <label>E-mail <input name="email" type="email" autocomplete="username" required></label>
-        </p>
-        <p>
-          <label>Senha <input name="password" type="password" required></label>
-        </p>
-        <button name="action" value="login">Entrar</button>
-        <button name="action" value="register">Cadastrar</button>
-        <button id="profile" type="button">Meu perfil</button>
-      </fieldset>
-    </form>
+      <div id="area-visitante">
+        <div class="duas-colunas">
+          <form id="form-login">
+            <h3>Entrar</h3>
+            <label>E-mail <input name="email" type="email" autocomplete="username" required></label>
+            <label>Senha <input name="password" type="password" autocomplete="current-password" required></label>
+            <button type="submit">Entrar</button>
+            <p class="dica">Administrador: use o e-mail e a senha definidos no <code>.env</code> (<code>ADMIN_EMAIL</code> e <code>ADMIN_PASSWORD</code>).</p>
+          </form>
 
-    <form id="rooms">
-      <fieldset>
-        <legend>Salas</legend>
-        <p><button id="list" type="button">Listar salas</button></p>
-        <p>
-          <label>ID da sala <input name="id" type="number" min="1" max="2147483647"></label>
-        </p>
-        <p>
-          <label>Número <input name="number" type="number" min="1" max="2147483647"></label>
-        </p>
-        <p>
-          <label>Tipo
-            <select name="type">
-              <option value="">Selecione</option>
-              <option value="CLASSROOM">Sala de aula</option>
-              <option value="LABORATORY">Laboratório</option>
-            </select>
-          </label>
-        </p>
-        <p>
-          <label>Situação
-            <select name="active">
-              <option value="">Não enviar</option>
-              <option value="true">Ativa</option>
-              <option value="false">Inativa</option>
-            </select>
-          </label>
-        </p>
-        <button name="action" value="POST">Criar</button>
-        <button name="action" value="GET" formnovalidate>Buscar por ID</button>
-        <button name="action" value="PATCH">Atualizar</button>
-        <button name="action" value="DELETE" formnovalidate>Excluir por ID</button>
-      </fieldset>
-    </form>
+          <form id="form-cadastro">
+            <h3>Criar conta</h3>
+            <label>Nome <input name="name" autocomplete="name" required></label>
+            <label>E-mail <input name="email" type="email" autocomplete="off" required></label>
+            <label>Senha <input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+            <button type="submit" class="secundario">Cadastrar</button>
+            <p class="dica">A senha deve ter no mínimo 8 caracteres. Contas novas sempre têm o papel <code>USER</code>.</p>
+          </form>
+        </div>
+      </div>
 
-    <h2>Resposta da API</h2>
-    <pre id="result" role="status">Clique em um botão para enviar uma requisição.</pre>
+      <div id="area-logado" hidden>
+        <p class="logado">Você está logado como <strong id="usuario-nome"></strong> <span id="usuario-papel" class="badge"></span></p>
+        <p class="dica" id="usuario-email"></p>
+        <p>
+          <button id="perfil" type="button" class="secundario">Consultar meu perfil (GET /auth/me)</button>
+          <button id="sair" type="button" class="perigo">Sair</button>
+        </p>
+      </div>
+
+      <p id="conta-msg" class="mensagem" role="status" hidden></p>
+    </section>
+
+    <section class="cartao" aria-labelledby="titulo-salas">
+      <h2 id="titulo-salas"><span class="passo">2</span> Salas</h2>
+
+      <p id="salas-aviso" class="aviso">Entre na sua conta para ver as salas.</p>
+
+      <div id="area-salas" hidden>
+        <p>
+          <button id="atualizar" type="button" class="secundario">Atualizar lista</button>
+        </p>
+
+        <div class="tabela-wrap">
+          <table>
+            <thead>
+              <tr><th>ID</th><th>Tipo</th><th>Número</th><th>Situação</th><th id="coluna-acoes">Ações</th></tr>
+            </thead>
+            <tbody id="salas-corpo"></tbody>
+          </table>
+        </div>
+        <p id="salas-vazio" class="dica" hidden>Nenhuma sala cadastrada.</p>
+
+        <p id="aviso-papel" class="aviso" hidden>
+          Apenas administradores podem criar, editar e excluir salas.
+          <label class="inline"><input id="mostrar-admin" type="checkbox"> Mostrar essas ações mesmo assim (para demonstrar o erro 403)</label>
+        </p>
+
+        <form id="form-sala" hidden>
+          <h3 id="form-sala-titulo">Nova sala</h3>
+          <div class="linha">
+            <label>Número <input name="number" type="number" min="1" max="2147483647" required></label>
+            <label>Tipo
+              <select name="type" required>
+                <option value="">Selecione</option>
+                <option value="CLASSROOM">Sala de aula</option>
+                <option value="LABORATORY">Laboratório</option>
+              </select>
+            </label>
+            <label>Situação
+              <select name="active">
+                <option value="true">Ativa</option>
+                <option value="false">Inativa</option>
+              </select>
+            </label>
+          </div>
+          <button id="salvar-sala" type="submit">Criar sala</button>
+          <button id="cancelar-edicao" type="button" class="secundario" hidden>Cancelar edição</button>
+        </form>
+      </div>
+
+      <p id="salas-msg" class="mensagem" role="status" hidden></p>
+    </section>
+
+    <section class="cartao" aria-labelledby="titulo-resposta">
+      <div class="cabecalho-secao">
+        <h2 id="titulo-resposta"><span class="passo">3</span> Resposta da API <span id="api-status" class="badge" role="status">Verificando API...</span></h2>
+        <button id="health" type="button" class="secundario">Verificar API</button>
+      </div>
+      <p id="resposta-linha" class="resposta-linha">Nenhuma requisição ainda. Use os botões acima.</p>
+      <pre id="resposta-corpo" aria-live="polite"></pre>
+    </section>
   </main>
 </body>
 </html>
