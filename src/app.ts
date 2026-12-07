@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware.js";
 import { authRoutes } from "./routes/auth.routes.js";
+import { reservationRoutes } from "./routes/reservation.routes.js";
 import { roomRoutes } from "./routes/room.routes.js";
 import { userRoutes } from "./routes/user.routes.js";
 
@@ -16,6 +17,8 @@ app.get("/health", (_req, res) => {
 app.use("/auth", authRoutes);
 
 app.use("/rooms", roomRoutes);
+
+app.use("/reservations", reservationRoutes);
 
 app.use("/users", userRoutes);
 
