@@ -10,6 +10,14 @@ const dateTime = (field: string) =>
     })
     .transform((value) => new Date(value));
 
+export const reservationIdSchema = z.object({
+  id: z.coerce
+    .number({ error: "id deve ser um número" })
+    .int("id deve ser um número inteiro")
+    .positive("id deve ser maior que zero")
+    .max(MAX_INT, `id deve ser no máximo ${MAX_INT}`),
+});
+
 export const MIN_DURATION_MINUTES = 30;
 export const MAX_DURATION_MINUTES = 4 * 60;
 
