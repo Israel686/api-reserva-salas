@@ -11,6 +11,7 @@ export const reservationService = {
 
     const room = await roomRepository.findById(data.roomId);
     if (!room) throw new AppError(404, "Sala não encontrada");
+    if (!room.active) throw new AppError(422, "Sala inativa não pode ser reservada");
 
     return reservationRepository.create({ userId, ...data });
   },

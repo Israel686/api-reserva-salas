@@ -338,6 +338,7 @@ function preencherSalasDaReserva() {
     const opcao = document.createElement("option");
     opcao.value = sala.id;
     opcao.textContent = sala.active ? nomeDaSala(sala) : `${nomeDaSala(sala)} (inativa)`;
+    opcao.disabled = !sala.active;
     return opcao;
   });
 
@@ -399,13 +400,47 @@ function opcoesDeHorario(seletor, horarios, preferido) {
   seletor.value = horarios.includes(preferido) ? preferido : horarios[0];
 }
 
+// Mesmas regras do backend (src/schemas/reservation.schema.ts).
+const DURACAO_MINIMA_MIN = 30;
+const DURACAO_MAXIMA_MIN = 4 * 60;
+
+function emMinutos(horario) {
+  const [horas, minutos] = horario.split(":").map(Number);
+  return horas * 60 + minutos;
+}
+
+function atualizarHorariosDeInicio() {
+  const data = formReserva.elements.namedItem("date").value;
+  const inicio = formReserva.elements.namedItem("start");
+  const agora = new Date();
+  const minutosAgora = agora.getHours() * 60 + agora.getMinutes();
+  const disponiveis = HORARIOS.slice(0, -1).filter(
+    (horario) => data !== hoje() || emMinutos(horario) > minutosAgora,
+  );
+
+  if (disponiveis.length === 0) {
+    inicio.replaceChildren();
+    formReserva.elements.namedItem("end").replaceChildren();
+    mostrarMensagem("reservas-msg", "Não há mais horários disponíveis hoje. Escolha outra data.", "erro");
+    return;
+  }
+
+  opcoesDeHorario(inicio, disponiveis, inicio.value || "08:00");
+  atualizarHorariosDeFim();
+}
+
 function atualizarHorariosDeFim() {
   const inicio = formReserva.elements.namedItem("start").value;
   const fim = formReserva.elements.namedItem("end");
-  const posteriores = HORARIOS.filter((horario) => horario > inicio);
+  if (!inicio) return;
+
+  const permitidos = HORARIOS.filter((horario) => {
+    const duracao = emMinutos(horario) - emMinutos(inicio);
+    return duracao >= DURACAO_MINIMA_MIN && duracao <= DURACAO_MAXIMA_MIN;
+  });
   const indiceInicio = HORARIOS.indexOf(inicio);
   const preferido = fim.value > inicio ? fim.value : HORARIOS[indiceInicio + (fim.value ? 1 : 2)];
-  opcoesDeHorario(fim, posteriores, preferido);
+  opcoesDeHorario(fim, permitidos, preferido);
 }
 
 function prepararFormularioReserva() {
@@ -413,12 +448,16 @@ function prepararFormularioReserva() {
   const data = formReserva.elements.namedItem("date");
   data.min = hoje();
   data.value = hoje();
-  opcoesDeHorario(formReserva.elements.namedItem("start"), HORARIOS.slice(0, -1), "08:00");
+  formReserva.elements.namedItem("start").replaceChildren();
   formReserva.elements.namedItem("end").replaceChildren();
-  atualizarHorariosDeFim();
+  atualizarHorariosDeInicio();
   preencherSalasDaReserva();
 }
 
+formReserva.elements.namedItem("date").onchange = () => {
+  mostrarMensagem("reservas-msg", "", "ok");
+  atualizarHorariosDeInicio();
+};
 formReserva.elements.namedItem("start").onchange = atualizarHorariosDeFim;
 
 $("atualizar").onclick = carregarSalas;

@@ -6,8 +6,8 @@ import { prisma } from "../../src/lib/prisma.js";
 import { MAX_INT } from "../../src/schemas/room.schema.js";
 import { createRoom, createUser } from "../helpers/factories.js";
 
-const START = "2026-12-10T08:00:00.000Z";
-const END = "2026-12-10T10:00:00.000Z";
+const START = "2099-12-10T08:00:00.000Z";
+const END = "2099-12-10T10:00:00.000Z";
 
 async function loggedUser() {
   const user = await createUser();
@@ -46,8 +46,8 @@ describe("POST /reservations", () => {
 
     const response = await postReservation(token, {
       roomId: room.id,
-      start: "2026-12-10T05:00:00-03:00",
-      end: "2026-12-10T07:00:00-03:00",
+      start: "2099-12-10T05:00:00-03:00",
+      end: "2099-12-10T07:00:00-03:00",
     });
 
     expect(response.status).toBe(201);
@@ -138,7 +138,7 @@ describe("POST /reservations", () => {
     },
   );
 
-  it.each([["amanhã"], ["2026-12-10"], ["2026-12-10T08:00:00"], [1765353600000]])(
+  it.each([["amanhã"], ["2026-12-10"], ["2099-12-10T08:00:00"], [1765353600000]])(
     "responde 400 quando a data não é ISO 8601 com fuso (%j)",
     async (start) => {
       const { token } = await loggedUser();
@@ -158,6 +158,95 @@ describe("POST /reservations", () => {
     const response = await postReservation(token, { roomId: room.id, start: START, end: END });
 
     expect(response.status).toBe(401);
+    await expect(prisma.reservation.count()).resolves.toBe(0);
+  });
+});
+
+describe("POST /reservations - validação de datas e horários", () => {
+  const at = (time: string) => `2099-12-10T${time}:00.000Z`;
+
+  async function expectInvalid(body: { start: string; end: string }, field: string, message: string) {
+    const { token } = await loggedUser();
+    const room = await createRoom();
+
+    const response = await postReservation(token, { roomId: room.id, ...body });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe("Dados inválidos");
+    expect(response.body.errors).toEqual([{ field, message }]);
+    await expect(prisma.reservation.count()).resolves.toBe(0);
+  }
+
+  it("responde 400 quando end é igual a start", async () => {
+    await expectInvalid({ start: at("08:00"), end: at("08:00") }, "end", "end deve ser posterior a start");
+  });
+
+  it("responde 400 quando end é anterior a start", async () => {
+    await expectInvalid({ start: at("10:00"), end: at("08:00") }, "end", "end deve ser posterior a start");
+  });
+
+  it("responde 400 quando start está no passado", async () => {
+    const start = new Date(Date.now() - 60 * 60 * 1000);
+    const end = new Date(start.getTime() + 60 * 60 * 1000);
+
+    await expectInvalid(
+      { start: start.toISOString(), end: end.toISOString() },
+      "start",
+      "start não pode estar no passado",
+    );
+  });
+
+  it("responde 400 quando a reserva dura menos de 30 minutos", async () => {
+    await expectInvalid(
+      { start: at("08:00"), end: at("08:29") },
+      "end",
+      "A reserva deve durar no mínimo 30 minutos",
+    );
+  });
+
+  it("responde 400 quando a reserva dura mais de 4 horas", async () => {
+    await expectInvalid(
+      { start: at("08:00"), end: at("12:01") },
+      "end",
+      "A reserva deve durar no máximo 4 horas",
+    );
+  });
+
+  it.each([
+    ["30 minutos", at("08:30")],
+    ["4 horas", at("12:00")],
+  ])("aceita a duração no limite de %s", async (_label, end) => {
+    const { token } = await loggedUser();
+    const room = await createRoom();
+
+    const response = await postReservation(token, { roomId: room.id, start: at("08:00"), end });
+
+    expect(response.status).toBe(201);
+  });
+
+  it("aceita uma reserva que começa daqui a poucos minutos", async () => {
+    const { token } = await loggedUser();
+    const room = await createRoom();
+    const start = new Date(Date.now() + 5 * 60 * 1000);
+    const end = new Date(start.getTime() + 60 * 60 * 1000);
+
+    const response = await postReservation(token, {
+      roomId: room.id,
+      start: start.toISOString(),
+      end: end.toISOString(),
+    });
+
+    expect(response.status).toBe(201);
+  });
+
+  it("responde 422 quando a sala está inativa", async () => {
+    const { token } = await loggedUser();
+    const room = await createRoom({ active: false });
+
+    const response = await postReservation(token, { roomId: room.id, start: START, end: END });
+
+    expect(response.status).toBe(422);
+    expect(response.body).toEqual({ message: "Sala inativa não pode ser reservada" });
     await expect(prisma.reservation.count()).resolves.toBe(0);
   });
 });
