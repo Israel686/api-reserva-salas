@@ -59,11 +59,13 @@ main { max-width: 960px; margin: 1.5rem auto; padding: 0 1rem; display: grid; ga
 form { margin: 0; }
 label { display: block; margin-bottom: 0.75rem; font-size: 0.9rem; color: var(--suave); }
 label.inline { display: block; margin: 0.5rem 0 0; color: inherit; }
-input[type="email"], input[type="password"], input[type="number"], input:not([type]), select {
+input[type="email"], input[type="password"], input[type="number"], input[type="date"], input:not([type]), select {
   display: block; width: 100%; margin-top: 0.25rem; padding: 0.5rem 0.6rem;
   border: 1px solid var(--borda); border-radius: 6px; font: inherit; color: var(--texto); background: #fff;
 }
 input[type="checkbox"] { margin-right: 0.4rem; }
+input[type="date"] { height: 2.4rem; }
+select { height: 2.4rem; }
 input:focus, select:focus, button:focus-visible { outline: 2px solid var(--primaria); outline-offset: 1px; }
 
 button {

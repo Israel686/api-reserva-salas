@@ -7,6 +7,12 @@ const $ = (id) => document.getElementById(id);
 const formLogin = $("form-login");
 const formCadastro = $("form-cadastro");
 const formSala = $("form-sala");
+const formReserva = $("form-reserva");
+
+const HORARIOS = [];
+for (let minutos = 7 * 60; minutos <= 22 * 60; minutos += 30) {
+  HORARIOS.push(`${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`);
+}
 
 async function api(metodo, rota, corpo) {
   const headers = {};
@@ -85,6 +91,7 @@ function mostrarMensagem(id, texto, tipo) {
 function limparMensagens() {
   mostrarMensagem("conta-msg", "", "ok");
   mostrarMensagem("salas-msg", "", "ok");
+  mostrarMensagem("reservas-msg", "", "ok");
 }
 
 async function verificarApi() {
@@ -117,6 +124,8 @@ function atualizarTela() {
   $("area-logado").hidden = !logado;
   $("salas-aviso").hidden = logado;
   $("area-salas").hidden = !logado;
+  $("reservas-aviso").hidden = logado;
+  formReserva.hidden = !logado;
 
   if (logado) {
     $("usuario-nome").textContent = estado.usuario.name;
@@ -145,6 +154,7 @@ function sair(motivo = "") {
   estado.usuario = null;
   estado.salas = [];
   $("mostrar-admin").checked = false;
+  prepararFormularioReserva();
   cancelarEdicao();
   atualizarTela();
   limparMensagens();
@@ -222,6 +232,8 @@ function botao(texto, classe, aoClicar) {
 }
 
 function renderizarSalas() {
+  preencherSalasDaReserva();
+
   const corpo = $("salas-corpo");
   const acoes = mostrarAcoesDeAdmin();
 
@@ -314,9 +326,105 @@ async function excluirSala(sala) {
   await carregarSalas();
 }
 
+function nomeDaSala(sala) {
+  return `${TIPOS[sala.type] ?? sala.type} ${sala.number}`;
+}
+
+function preencherSalasDaReserva() {
+  const seletor = formReserva.elements.namedItem("roomId");
+  const selecionada = seletor.value;
+
+  const opcoes = estado.salas.map((sala) => {
+    const opcao = document.createElement("option");
+    opcao.value = sala.id;
+    opcao.textContent = sala.active ? nomeDaSala(sala) : `${nomeDaSala(sala)} (inativa)`;
+    return opcao;
+  });
+
+  const vazia = document.createElement("option");
+  vazia.value = "";
+  vazia.textContent = estado.salas.length > 0 ? "Selecione" : "Nenhuma sala cadastrada";
+
+  seletor.replaceChildren(vazia, ...opcoes);
+  if (estado.salas.some((sala) => String(sala.id) === selecionada)) seletor.value = selecionada;
+}
+
+function formatarDataHora(iso) {
+  return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+}
+
+formReserva.onsubmit = async (evento) => {
+  evento.preventDefault();
+  mostrarMensagem("reservas-msg", "", "ok");
+
+  const { roomId, date, start, end } = Object.fromEntries(new FormData(formReserva));
+  const corpo = {
+    roomId: Number(roomId),
+    start: new Date(`${date}T${start}`).toISOString(),
+    end: new Date(`${date}T${end}`).toISOString(),
+  };
+
+  const resultado = await api("POST", "/reservations", corpo);
+
+  if (!resultado.ok) {
+    mostrarMensagem("reservas-msg", resultado.mensagem || "Não foi possível criar a reserva.", "erro");
+    return;
+  }
+
+  const sala = estado.salas.find((item) => item.id === resultado.dados.roomId);
+  const onde = sala ? nomeDaSala(sala) : `sala #${resultado.dados.roomId}`;
+  mostrarMensagem(
+    "reservas-msg",
+    `Reserva #${resultado.dados.id} criada: ${onde}, de ${formatarDataHora(resultado.dados.start)} a ${formatarDataHora(resultado.dados.end)}.`,
+    "ok",
+  );
+  prepararFormularioReserva();
+};
+
+function hoje() {
+  const agora = new Date();
+  const local = new Date(agora.getTime() - agora.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+}
+
+function opcoesDeHorario(seletor, horarios, preferido) {
+  seletor.replaceChildren(
+    ...horarios.map((horario) => {
+      const opcao = document.createElement("option");
+      opcao.value = horario;
+      opcao.textContent = horario;
+      return opcao;
+    }),
+  );
+  seletor.value = horarios.includes(preferido) ? preferido : horarios[0];
+}
+
+function atualizarHorariosDeFim() {
+  const inicio = formReserva.elements.namedItem("start").value;
+  const fim = formReserva.elements.namedItem("end");
+  const posteriores = HORARIOS.filter((horario) => horario > inicio);
+  const indiceInicio = HORARIOS.indexOf(inicio);
+  const preferido = fim.value > inicio ? fim.value : HORARIOS[indiceInicio + (fim.value ? 1 : 2)];
+  opcoesDeHorario(fim, posteriores, preferido);
+}
+
+function prepararFormularioReserva() {
+  formReserva.reset();
+  const data = formReserva.elements.namedItem("date");
+  data.min = hoje();
+  data.value = hoje();
+  opcoesDeHorario(formReserva.elements.namedItem("start"), HORARIOS.slice(0, -1), "08:00");
+  formReserva.elements.namedItem("end").replaceChildren();
+  atualizarHorariosDeFim();
+  preencherSalasDaReserva();
+}
+
+formReserva.elements.namedItem("start").onchange = atualizarHorariosDeFim;
+
 $("atualizar").onclick = carregarSalas;
 $("cancelar-edicao").onclick = cancelarEdicao;
 $("mostrar-admin").onchange = atualizarPermissoes;
 
+prepararFormularioReserva();
 atualizarTela();
 verificarApi();

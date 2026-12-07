@@ -103,9 +103,37 @@
       <p id="salas-msg" class="mensagem" role="status" hidden></p>
     </section>
 
+    <section class="cartao" aria-labelledby="titulo-reservas">
+      <h2 id="titulo-reservas"><span class="passo">3</span> Reservas</h2>
+
+      <p id="reservas-aviso" class="aviso">Entre na sua conta para reservar uma sala.</p>
+
+      <form id="form-reserva" hidden>
+        <h3>Nova reserva</h3>
+        <div class="linha">
+          <label>Sala
+            <select name="roomId" required>
+              <option value="">Selecione</option>
+            </select>
+          </label>
+          <label>Data <input name="date" type="date" required></label>
+          <label>Início
+            <select name="start" required></select>
+          </label>
+          <label>Fim
+            <select name="end" required></select>
+          </label>
+        </div>
+        <button type="submit">Reservar</button>
+        <p class="dica">Horários de 30 em 30 minutos, das 07:00 às 22:00. A reserva fica no seu nome, definido pelo token.</p>
+      </form>
+
+      <p id="reservas-msg" class="mensagem" role="status" hidden></p>
+    </section>
+
     <section class="cartao" aria-labelledby="titulo-resposta">
       <div class="cabecalho-secao">
-        <h2 id="titulo-resposta"><span class="passo">3</span> Resposta da API <span id="api-status" class="badge" role="status">Verificando API...</span></h2>
+        <h2 id="titulo-resposta"><span class="passo">4</span> Resposta da API <span id="api-status" class="badge" role="status">Verificando API...</span></h2>
         <button id="health" type="button" class="secundario">Verificar API</button>
       </div>
       <p id="resposta-linha" class="resposta-linha">Nenhuma requisição ainda. Use os botões acima.</p>
