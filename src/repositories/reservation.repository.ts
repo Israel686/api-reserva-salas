@@ -1,15 +1,38 @@
-import { prisma } from "../lib/prisma.js";
+import type { Prisma } from "../../generated/prisma/client.js";
 
-type CreateReservationData = {
-  userId: number;
+type ReservationPeriod = {
   roomId: number;
   start: Date;
   end: Date;
 };
 
+type CreateReservationData = ReservationPeriod & { userId: number };
+
 export const reservationRepository = {
-  create({ userId, roomId, start, end }: CreateReservationData) {
-    return prisma.reservation.create({
+  async lockRoom(roomId: number, tx: Prisma.TransactionClient) {
+    const [room] = await tx.$queryRaw<{ active: boolean }[]>`
+      SELECT "active"
+      FROM "Room"
+      WHERE "id" = ${roomId}
+      FOR UPDATE
+    `;
+    return room ?? null;
+  },
+
+  findConflicting({ roomId, start, end }: ReservationPeriod, tx: Prisma.TransactionClient) {
+    return tx.reservation.findFirst({
+      where: {
+        roomId,
+        status: "ACTIVE",
+        start: { lt: end },
+        end: { gt: start },
+      },
+      select: { id: true },
+    });
+  },
+
+  create({ userId, roomId, start, end }: CreateReservationData, tx: Prisma.TransactionClient) {
+    return tx.reservation.create({
       data: {
         start,
         end,
