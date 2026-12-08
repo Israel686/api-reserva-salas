@@ -3,6 +3,7 @@ import { prisma } from "../lib/prisma.js";
 import { reservationRepository } from "../repositories/reservation.repository.js";
 import { userRepository } from "../repositories/user.repository.js";
 import type { CreateReservationInput } from "../schemas/reservation.schema.js";
+import type { JwtPayload } from "../lib/jwt.js";
 
 export const reservationService = {
   async create(userId: number, data: CreateReservationInput) {
@@ -23,5 +24,28 @@ export const reservationService = {
       },
       { isolationLevel: "ReadCommitted" },
     );
+  },
+
+  listMine(userId: number) {
+    return reservationRepository.findByUser(userId);
+  },
+
+  // 404 vem antes de 403: não dá para falar de permissão sobre algo que não existe.
+  async cancel(id: number, auth: JwtPayload) {
+    const reservation = await reservationRepository.findById(id);
+    if (!reservation) throw new AppError(404, "Reserva não encontrada");
+
+    const isOwner = reservation.userId === auth.sub;
+    if (!isOwner && auth.role !== "ADMIN") {
+      throw new AppError(403, "Você só pode cancelar as suas próprias reservas");
+    }
+
+    if (reservation.status === "CANCELLED") throw new AppError(409, "Reserva já está cancelada");
+
+    const cancelled = await reservationRepository.cancel(id);
+    // Outra requisição cancelou entre a leitura e a atualização.
+    if (!cancelled) throw new AppError(409, "Reserva já está cancelada");
+
+    return reservationRepository.findById(id);
   },
 };

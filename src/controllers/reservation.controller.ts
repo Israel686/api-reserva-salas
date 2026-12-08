@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { createReservationSchema } from "../schemas/reservation.schema.js";
+import { createReservationSchema, reservationIdSchema } from "../schemas/reservation.schema.js";
 import { reservationService } from "../services/reservation.service.js";
 
 export const reservationController = {
@@ -7,5 +7,16 @@ export const reservationController = {
     const data = createReservationSchema.parse(req.body ?? {});
     const reservation = await reservationService.create(req.auth!.sub, data);
     res.status(201).json(reservation);
+  },
+
+  async listMine(req: Request, res: Response) {
+    const reservations = await reservationService.listMine(req.auth!.sub);
+    res.status(200).json(reservations);
+  },
+
+  async cancel(req: Request, res: Response) {
+    const { id } = reservationIdSchema.parse(req.params);
+    const reservation = await reservationService.cancel(id, req.auth!);
+    res.status(200).json(reservation);
   },
 };

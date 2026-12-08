@@ -1,4 +1,5 @@
 import type { Prisma } from "../../generated/prisma/client.js";
+import { prisma } from "../lib/prisma.js";
 
 type ReservationPeriod = {
   roomId: number;
@@ -40,5 +41,27 @@ export const reservationRepository = {
         room: { connect: { id: roomId } },
       },
     });
+  },
+
+  findByUser(userId: number) {
+    return prisma.reservation.findMany({
+      where: { userId },
+      orderBy: [{ start: "asc" }, { id: "asc" }],
+      include: { room: { select: { id: true, number: true, type: true } } },
+    });
+  },
+
+  findById(id: number) {
+    return prisma.reservation.findUnique({ where: { id } });
+  },
+
+  // Só muda reservas ainda ativas: se duas requisições cancelarem ao mesmo tempo,
+  // apenas uma atualiza a linha e a outra recebe count = 0.
+  async cancel(id: number) {
+    const { count } = await prisma.reservation.updateMany({
+      where: { id, status: "ACTIVE" },
+      data: { status: "CANCELLED" },
+    });
+    return count > 0;
   },
 };
