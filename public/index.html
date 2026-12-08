@@ -129,6 +129,45 @@
       </form>
 
       <p id="reservas-msg" class="mensagem" role="status" hidden></p>
+
+      <div id="area-minhas-reservas" hidden>
+      <h3>Minhas reservas</h3>
+
+      <p>
+        <button id="atualizar-reservas" type="button" class="secundario">
+          Atualizar minhas reservas
+        </button>
+      </p>
+
+      <div class="tabela-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Sala</th>
+              <th>Início</th>
+              <th>Fim</th>
+              <th>Situação</th>
+              <th>Ação</th>
+            </tr>
+          </thead>
+          <tbody id="reservas-corpo"></tbody>
+        </table>
+      </div>
+
+      <p id="reservas-vazio" class="dica" hidden>Você ainda não tem reservas.</p>
+      <p id="lista-reservas-msg" class="mensagem" role="status" hidden></p>
+
+      <form id="form-cancelar-reserva-admin" hidden>
+        <h3>Cancelar reserva por ID</h3>
+        <label>
+          ID da reserva
+          <input name="id" type="number" min="1" max="2147483647" required>
+        </label>
+        <button type="submit" class="perigo">Cancelar reserva</button>
+      </form>
+    </div>
+
     </section>
 
     <section class="cartao" aria-labelledby="titulo-resposta">

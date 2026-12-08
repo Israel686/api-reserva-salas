@@ -8,13 +8,16 @@ const formLogin = $("form-login");
 const formCadastro = $("form-cadastro");
 const formSala = $("form-sala");
 const formReserva = $("form-reserva");
+const formCancelarReservaAdmin = $("form-cancelar-reserva-admin");
+let ultimaConsultaDeReservas = 0;
 
 const HORARIOS = [];
 for (let minutos = 7 * 60; minutos <= 22 * 60; minutos += 30) {
   HORARIOS.push(`${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`);
 }
 
-async function api(metodo, rota, corpo) {
+async function api(metodo, rota, corpo, exibirResposta = true) {
+  const token = estado.token;
   const headers = {};
   if (corpo !== undefined) headers["Content-Type"] = "application/json";
   if (estado.token) headers.Authorization = `Bearer ${estado.token}`;
@@ -27,7 +30,7 @@ async function api(metodo, rota, corpo) {
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
     });
   } catch {
-    mostrarResposta(metodo, rota, null, null);
+    if (exibirResposta && estado.token === token) mostrarResposta(metodo, rota, null, null);
     return { ok: false, status: 0, dados: null, mensagem: "Não foi possível falar com a API. Verifique se ela está rodando." };
   }
 
@@ -40,10 +43,11 @@ async function api(metodo, rota, corpo) {
     }
   }
 
-  mostrarResposta(metodo, rota, resposta.status, dados, resposta.ok);
-
-  if (resposta.status === 401 && estado.token && rota !== "/auth/login") {
-    sair("Sua sessão expirou ou o token é inválido. Entre novamente.");
+  if (estado.token === token) {
+    if (resposta.status === 401 && token && rota !== "/auth/login") {
+      sair("Sua sessão expirou ou o token é inválido. Entre novamente.");
+    }
+    if (exibirResposta) mostrarResposta(metodo, rota, resposta.status, dados, resposta.ok);
   }
 
   return { ok: resposta.ok, status: resposta.status, dados, mensagem: mensagemDe(dados) };
@@ -92,6 +96,7 @@ function limparMensagens() {
   mostrarMensagem("conta-msg", "", "ok");
   mostrarMensagem("salas-msg", "", "ok");
   mostrarMensagem("reservas-msg", "", "ok");
+  mostrarMensagem("lista-reservas-msg", "", "ok");
 }
 
 async function verificarApi() {
@@ -126,6 +131,8 @@ function atualizarTela() {
   $("area-salas").hidden = !logado;
   $("reservas-aviso").hidden = logado;
   formReserva.hidden = !logado;
+  $("area-minhas-reservas").hidden = !logado;
+  formCancelarReservaAdmin.hidden = !ehAdmin();
 
   if (logado) {
     $("usuario-nome").textContent = estado.usuario.name;
@@ -153,6 +160,12 @@ function sair(motivo = "") {
   estado.token = "";
   estado.usuario = null;
   estado.salas = [];
+  $("reservas-corpo").replaceChildren();
+  $("reservas-vazio").hidden = true;
+  formCancelarReservaAdmin.reset();
+  $("resposta-linha").className = "resposta-linha";
+  $("resposta-linha").textContent = "Nenhuma requisição da sessão atual.";
+  $("resposta-corpo").textContent = "";
   $("mostrar-admin").checked = false;
   prepararFormularioReserva();
   cancelarEdicao();
@@ -178,6 +191,7 @@ formLogin.onsubmit = async (evento) => {
   formLogin.reset();
   atualizarTela();
   await carregarSalas();
+  await carregarMinhasReservas();
 };
 
 formCadastro.onsubmit = async (evento) => {
@@ -354,6 +368,70 @@ function formatarDataHora(iso) {
   return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 }
 
+function renderizarMinhasReservas(reservas) {
+  const corpo = $("reservas-corpo");
+  corpo.replaceChildren();
+  $("reservas-vazio").hidden = reservas.length > 0;
+
+  for (const reserva of reservas) {
+    const linha = document.createElement("tr");
+    const acao = document.createElement("td");
+    if (reserva.status === "ACTIVE") {
+      acao.append(botao("Cancelar", "perigo", () => cancelarReserva(reserva.id)));
+    }
+
+    linha.append(
+      celula(reserva.id),
+      celula(nomeDaSala(reserva.room)),
+      celula(formatarDataHora(reserva.start)),
+      celula(formatarDataHora(reserva.end)),
+      celula(reserva.status === "ACTIVE" ? "Ativa" : "Cancelada"),
+      acao,
+    );
+    corpo.append(linha);
+  }
+}
+
+async function carregarMinhasReservas(exibirResposta = false) {
+  const token = estado.token;
+  if (!token) return;
+  const consulta = ++ultimaConsultaDeReservas;
+  const resultado = await api("GET", "/reservations/me", undefined, exibirResposta);
+  if (token !== estado.token || consulta !== ultimaConsultaDeReservas) return;
+
+  if (!resultado.ok) {
+    mostrarMensagem("lista-reservas-msg", resultado.mensagem || "Não foi possível carregar suas reservas.", "erro");
+    return;
+  }
+
+  mostrarMensagem("lista-reservas-msg", "", "ok");
+  renderizarMinhasReservas(resultado.dados);
+}
+
+async function cancelarReserva(id) {
+  if (!confirm(`Cancelar a reserva #${id}?`)) return;
+
+  const token = estado.token;
+  const resultado = await api("PATCH", `/reservations/${id}/cancel`);
+  if (token !== estado.token) return;
+
+  if (!resultado.ok) {
+    mostrarMensagem("reservas-msg", resultado.mensagem || "Não foi possível cancelar a reserva.", "erro");
+    if (resultado.status === 409) await carregarMinhasReservas();
+    return;
+  }
+
+  mostrarMensagem("reservas-msg", `Reserva #${id} cancelada.`, "ok");
+  formCancelarReservaAdmin.reset();
+  await carregarMinhasReservas();
+}
+
+$("atualizar-reservas").onclick = () => carregarMinhasReservas(true);
+formCancelarReservaAdmin.onsubmit = (evento) => {
+  evento.preventDefault();
+  return cancelarReserva(Number(new FormData(formCancelarReservaAdmin).get("id")));
+};
+
 formReserva.onsubmit = async (evento) => {
   evento.preventDefault();
   mostrarMensagem("reservas-msg", "", "ok");
@@ -365,7 +443,9 @@ formReserva.onsubmit = async (evento) => {
     end: new Date(`${date}T${end}`).toISOString(),
   };
 
+  const token = estado.token;
   const resultado = await api("POST", "/reservations", corpo);
+  if (token !== estado.token) return;
 
   if (!resultado.ok) {
     mostrarMensagem("reservas-msg", resultado.mensagem || "Não foi possível criar a reserva.", "erro");
@@ -380,6 +460,7 @@ formReserva.onsubmit = async (evento) => {
     "ok",
   );
   prepararFormularioReserva();
+  await carregarMinhasReservas();
 };
 
 function hoje() {
