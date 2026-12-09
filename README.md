@@ -4,7 +4,7 @@ API REST para gerenciamento e reserva de salas e laboratórios, permitindo que u
 
 Projeto desenvolvido como avaliação prática da disciplina de Desenvolvimento de API Backend.
 
-## Funcionalidades previstas
+## Funcionalidades
 
 - **Usuários**: cadastro, login e autenticação via JWT.
 - **Salas**: cadastro, consulta, atualização e exclusão, respeitando permissões administrativas.
@@ -192,6 +192,24 @@ Corpo de `POST /reservations`:
 
 Com o servidor rodando, acesse `http://localhost:3000/demo`. A página estática em `public/` permite verificar a API, cadastrar, entrar (o token fica só em memória), consultar o perfil, executar o CRUD de salas e criar e cancelar reservas, exibindo status e resposta de cada requisição. Criar, alterar e excluir salas exige entrar com um administrador, que também vê a aba "Todas as reservas" com as reservas de todos os usuários.
 
+### Exemplos de requisições (Postman)
+
+A coleção `postman/api-reserva-salas.postman_collection.json` traz requisições de exemplo para todas as rotas, com verificações automáticas de status e de conteúdo. Ela cobre o cadastro e o login, o CRUD de salas e as reservas, incluindo os casos de erro (`400`, `401`, `403`, `404`, `409` e `422`), o conflito de horário, o cancelamento e a listagem do administrador.
+
+1. Suba o banco e a API (`npm run dev`) e garanta que o administrador existe (`npx prisma db seed`).
+2. No Postman, use **Import** e escolha o arquivo da coleção.
+3. Na aba **Variables** da coleção, ajuste `adminEmail` e `adminPassword` para os valores do seu `.env`. `baseUrl` já aponta para `http://localhost:3000`.
+4. Rode a coleção inteira no **Collection Runner**, na ordem. As requisições dependem das anteriores: elas guardam tokens e ids em variáveis da coleção.
+
+Também dá para rodar pelo terminal com o [Newman](https://github.com/postmanlabs/newman):
+
+```bash
+npx newman run postman/api-reserva-salas.postman_collection.json \
+  --env-var adminEmail=<ADMIN_EMAIL> --env-var adminPassword=<ADMIN_PASSWORD>
+```
+
+Cada execução cria um usuário e uma sala novos, então a coleção pode ser repetida sem limpar o banco.
+
 ### Formato de erro
 
 Todas as respostas de erro seguem o mesmo formato:
@@ -251,6 +269,8 @@ Arquivos de teste de integração:
 | `room.routes.test.ts` | CRUD de salas e autorização (`401`/`403`) |
 | `user.routes.test.ts` | Cadastro: resposta sem hash, senha em bcrypt, papel sempre `USER`, e-mail normalizado e único sem diferenciar maiúsculas, validação de `name`, `email` e `password` (incluindo o limite de 72 bytes) |
 | `auth.routes.test.ts` | Login e `/auth/me` |
+| `reservation.routes.test.ts` | Criação de reservas (usuário do token, fusos, `401`, `404`, `422`), validação de datas e horários (passado, fim antes do início, duração mínima e máxima), `GET /reservations/me`, `GET /reservations` (somente `ADMIN`) e cancelamento com permissões (`403`, `404`, `409`) |
+| `reservation-conflict.test.ts` | Regra de conflito de horário na mesma sala: sobreposição (`409`), reservas adjacentes, outra sala ou outro dia, reservas canceladas, ordem das verificações e requisições simultâneas |
 
 Organização:
 
@@ -297,7 +317,8 @@ As entidades usam terminologia em inglês; as mensagens da API são em portuguê
 │   ├── services/         # Regras de negócio
 │   ├── app.ts            # Montagem da aplicação Express
 │   └── server.ts         # Ponto de entrada (sobe o listener)
-├── public/               # Página de demonstração servida em /demo
+├── postman/              # Coleção do Postman com exemplos de requisições
+├── public/               # Página de demonstração servida em /demo (HTML, CSS, JS e assets)
 ├── tests/
 │   ├── helpers/          # Factories de dados
 │   ├── integration/      # Testes HTTP contra o banco real
@@ -323,11 +344,16 @@ A requisição percorre as camadas nesta ordem: **rota → controller → servic
 - Autorização por papel: `authenticate` e `authorize`. Consultar salas exige login; criar, alterar e remover exige `ADMIN` (`401` sem identificação, `403` sem permissão)
 - Tratamento centralizado de erros, traduzindo `AppError`, erros do Zod e do Prisma (`P2002`, `P2003`, `P2025`) para os códigos HTTP corretos
 - Seed idempotente do administrador inicial
-- Endpoint `/health` e página de demonstração em `/demo`
-- Testes com Vitest e Supertest contra PostgreSQL dedicado, cobrindo salas (incluindo 401/403), cadastro de usuários, login e `/auth/me`
+- Reservas: criação (`POST /reservations`), consulta das próprias reservas (`GET /reservations/me`) e cancelamento (`PATCH /reservations/:id/cancel`)
+- Validação de datas e horários: formato ISO 8601, início fora do passado, fim posterior ao início, duração de 30 minutos a 4 horas e sala ativa
+- Regra de conflito: duas reservas ativas não podem se sobrepor na mesma sala (`409`), com trava no banco contra requisições simultâneas
+- Permissões de cancelamento: só o dono da reserva ou um `ADMIN` cancela (`403` para os demais)
+- Listagem de todas as reservas para o administrador (`GET /reservations`)
+- Endpoint `/health` e página de demonstração em `/demo`, com login, CRUD de salas, reservas e painel do administrador
+- Coleção do Postman com exemplos de requisições e verificações automáticas
+- Testes com Vitest e Supertest contra PostgreSQL dedicado, cobrindo salas (incluindo 401/403), cadastro de usuários, login, `/auth/me`, reservas, validação de datas e conflito de horário
 
 **Pendente**
-- CRUD de reservas, com cancelamento e validação de conflito de horário na mesma sala
 - Testes da biblioteca JWT isolada (token expirado, algoritmo adulterado)
 
 ## Equipe
