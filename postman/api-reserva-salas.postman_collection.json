@@ -285,7 +285,8 @@
                   "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
                   "const j = pm.response.json();",
                   "pm.collectionVariables.set(\"userToken\", j.token);",
-                  "pm.collectionVariables.set(\"userId\", j.user.id);"
+                  "pm.collectionVariables.set(\"userId\", j.user.id);",
+                  "pm.collectionVariables.set(\"userLoginEmail\", j.user.email);"
                 ]
               }
             }
@@ -397,7 +398,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"e-mail confere\", () => pm.expect(pm.response.json().email).to.eql(pm.collectionVariables.get(\"userEmail\")));"
+                  "pm.test(\"e-mail confere\", () => pm.expect(pm.response.json().email).to.eql(pm.collectionVariables.get(\"userLoginEmail\")));"
                 ]
               }
             }
@@ -1656,7 +1657,7 @@
                   "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
                   "const j = pm.response.json();",
                   "pm.test(\"é uma lista\", () => pm.expect(j).to.be.an(\"array\"));",
-                  "pm.test(\"contém a reserva do usuário, com sala e usuário\", () => { const r = j.find(x => x.id === pm.collectionVariables.get(\"reservationId\")); pm.expect(r, \"reserva encontrada\").to.exist; pm.expect(r.user.email).to.eql(pm.collectionVariables.get(\"userEmail\")); pm.expect(r.room.id).to.eql(pm.collectionVariables.get(\"roomId\")); });",
+                  "pm.test(\"contém a reserva do usuário, com sala e usuário\", () => { const r = j.find(x => x.id === pm.collectionVariables.get(\"reservationId\")); pm.expect(r, \"reserva encontrada\").to.exist; pm.expect(r.user.email).to.eql(pm.collectionVariables.get(\"userLoginEmail\")); pm.expect(r.room.id).to.eql(pm.collectionVariables.get(\"roomId\")); });",
                   "pm.test(\"não expõe a senha nem o hash\", () => pm.expect(pm.response.text()).to.not.match(/password/i));",
                   "pm.test(\"ordenada pelo início\", () => pm.expect(j.every((r, i) => i === 0 || new Date(j[i - 1].start) <= new Date(r.start))).to.eql(true));"
                 ]

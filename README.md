@@ -55,7 +55,7 @@ Projeto desenvolvido como avaliação prática da disciplina de Desenvolvimento 
    | `ADMIN_NAME`     | Nome do administrador inicial (opcional)             |
    | `ADMIN_PASSWORD` | Senha do administrador inicial                       |
    | `JWT_SECRET`     | Segredo de assinatura dos tokens JWT (mínimo de 32 caracteres) |
-   | `JWT_EXPIRES_IN` | Validade do token, como `15m`, `1h`, `7d` ou `3600` (opcional, padrão `1h`) |
+   | `JWT_EXPIRES_IN` | Validade do token, com unidade, como `15m`, `1h` ou `7d` (opcional, padrão `1h`) |
    | `PORT`           | Porta da API (opcional, padrão `3000`)               |
 
    Para gerar um `JWT_SECRET` aleatório:
