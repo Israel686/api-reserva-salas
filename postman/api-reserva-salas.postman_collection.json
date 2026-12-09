@@ -1587,6 +1587,102 @@
           }
         },
         {
+          "name": "Todas as reservas - sem token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Todas as reservas - USER (proibido)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{userToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Todas as reservas - ADMIN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"é uma lista\", () => pm.expect(j).to.be.an(\"array\"));",
+                  "pm.test(\"contém a reserva do usuário, com sala e usuário\", () => { const r = j.find(x => x.id === pm.collectionVariables.get(\"reservationId\")); pm.expect(r, \"reserva encontrada\").to.exist; pm.expect(r.user.email).to.eql(pm.collectionVariables.get(\"userEmail\")); pm.expect(r.room.id).to.eql(pm.collectionVariables.get(\"roomId\")); });",
+                  "pm.test(\"não expõe a senha nem o hash\", () => pm.expect(pm.response.text()).to.not.match(/password/i));",
+                  "pm.test(\"ordenada pelo início\", () => pm.expect(j.every((r, i) => i === 0 || new Date(j[i - 1].start) <= new Date(r.start))).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations"
+              ]
+            }
+          }
+        },
+        {
           "name": "Cancelar - outro usuário (proibido)",
           "event": [
             {
@@ -1594,7 +1690,6 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "// cria e loga um segundo usuário só para este teste",
                   "const email = \"outro_\" + Date.now() + \"@teste.com\";",
                   "const base = pm.collectionVariables.get(\"baseUrl\");",
                   "pm.sendRequest({ url: base + \"/users\", method: \"POST\", header: { \"Content-Type\": \"application/json\" }, body: { mode: \"raw\", raw: JSON.stringify({ name: \"Outro\", email, password: \"senha12345\" }) } }, () => {",
@@ -1853,6 +1948,39 @@
                 "reservations",
                 "{{reservationId2}}",
                 "cancel"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Todas as reservas - inclui as canceladas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"mostra a reserva cancelada pelo admin\", () => { const r = pm.response.json().find(x => x.id === pm.collectionVariables.get(\"reservationId2\")); pm.expect(r, \"reserva encontrada\").to.exist; pm.expect(r.status).to.eql(\"CANCELLED\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations"
               ]
             }
           }
