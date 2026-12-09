@@ -3,180 +3,201 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>API de Reserva de Salas</title>
+  <meta name="color-scheme" content="dark">
+  <title>reserva.salas</title>
+  <link rel="preload" href="./assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/background.jpg" as="image" type="image/jpeg">
   <link rel="stylesheet" href="./style.css">
   <script src="./app.js" defer></script>
 </head>
 <body>
-  <header class="topo">
-    <div>
-      <h1>API de Reserva de Salas</h1>
-      <p class="sub">Página de demonstração da API</p>
-    </div>
-  </header>
+  <main class="shell" id="shell" data-view="auth">
 
-  <main>
-    <section class="cartao" aria-labelledby="titulo-conta">
-      <h2 id="titulo-conta"><span class="passo">1</span> Conta</h2>
-
-      <div id="area-visitante">
-        <div class="duas-colunas">
-          <form id="form-login">
-            <h3>Entrar</h3>
-            <label>E-mail <input name="email" type="email" autocomplete="username" required></label>
-            <label>Senha <input name="password" type="password" autocomplete="current-password" required></label>
-            <button type="submit">Entrar</button>
-            <p class="dica">Administrador: use o e-mail e a senha definidos no <code>.env</code> (<code>ADMIN_EMAIL</code> e <code>ADMIN_PASSWORD</code>).</p>
-          </form>
-
-          <form id="form-cadastro">
-            <h3>Criar conta</h3>
-            <label>Nome <input name="name" autocomplete="name" required></label>
-            <label>E-mail <input name="email" type="email" autocomplete="off" required></label>
-            <label>Senha <input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
-            <button type="submit" class="secundario">Cadastrar</button>
-            <p class="dica">A senha deve ter no mínimo 8 caracteres. Contas novas sempre têm o papel <code>USER</code>.</p>
-          </form>
-        </div>
+    <section class="stage" aria-live="polite">
+      <div class="brand">
+        <div class="wordmark">reserva<span>.salas</span></div>
+        <span class="status" id="api-status" data-state="checking" role="status">
+          <i></i><b id="api-status-texto">Verificando API</b>
+        </span>
       </div>
 
-      <div id="area-logado" hidden>
-        <p class="logado">Você está logado como <strong id="usuario-nome"></strong> <span id="usuario-papel" class="badge"></span></p>
-        <p class="dica" id="usuario-email"></p>
-        <p>
-          <button id="perfil" type="button" class="secundario">Consultar meu perfil (GET /auth/me)</button>
-          <button id="sair" type="button" class="perigo">Sair</button>
-        </p>
+      <div>
+        <h1 class="display" id="stage-titulo">Reserva de Salas.</h1>
+        <p class="display-meta" id="stage-meta">Interface de demonstração do backend</p>
       </div>
-
-      <p id="conta-msg" class="mensagem" role="status" hidden></p>
     </section>
 
-    <section class="cartao" aria-labelledby="titulo-salas">
-      <h2 id="titulo-salas"><span class="passo">2</span> Salas</h2>
+    <section class="panel">
+      <div class="badge" aria-hidden="true">
+        <svg id="badge-cadeado" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="1.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
+        <svg id="badge-calendario" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" hidden><rect x="3.5" y="5" width="17" height="15.5" rx="1.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+      </div>
 
-      <p id="salas-aviso" class="aviso">Entre na sua conta para ver as salas.</p>
-
-      <div id="area-salas" hidden>
-        <p>
-          <button id="atualizar" type="button" class="secundario">Atualizar lista</button>
-        </p>
-
-        <div class="tabela-wrap">
-          <table>
-            <thead>
-              <tr><th>ID</th><th>Tipo</th><th>Número</th><th>Situação</th><th id="coluna-acoes">Ações</th></tr>
-            </thead>
-            <tbody id="salas-corpo"></tbody>
-          </table>
-        </div>
-        <p id="salas-vazio" class="dica" hidden>Nenhuma sala cadastrada.</p>
-
-        <p id="aviso-papel" class="aviso" hidden>
-          Apenas administradores podem criar, editar e excluir salas.
-          <label class="inline"><input id="mostrar-admin" type="checkbox"> Mostrar essas ações mesmo assim (para demonstrar o erro 403)</label>
-        </p>
-
-        <form id="form-sala" hidden>
-          <h3 id="form-sala-titulo">Nova sala</h3>
-          <div class="linha">
-            <label>Número <input name="number" type="number" min="1" max="2147483647" required></label>
-            <label>Tipo
-              <select name="type" required>
-                <option value="">Selecione</option>
-                <option value="CLASSROOM">Sala de aula</option>
-                <option value="LABORATORY">Laboratório</option>
-              </select>
-            </label>
-            <label>Situação
-              <select name="active">
-                <option value="true">Ativa</option>
-                <option value="false">Inativa</option>
-              </select>
-            </label>
+      <div class="view" id="view-auth">
+        <div class="panel-head">
+          <div class="eyebrow">Acesso</div>
+          <div class="tabs" role="tablist">
+            <button class="tab" type="button" role="tab" data-auth="login" aria-selected="true">Entrar</button>
+            <button class="tab" type="button" role="tab" data-auth="cadastro" aria-selected="false">Criar conta</button>
           </div>
-          <button id="salvar-sala" type="submit">Criar sala</button>
-          <button id="cancelar-edicao" type="button" class="secundario" hidden>Cancelar edição</button>
+        </div>
+
+        <p id="conta-msg" class="alert" role="status" hidden></p>
+
+        <form id="form-login" data-auth-panel="login">
+          <div class="field">
+            <label for="login-email">E-mail</label>
+            <input id="login-email" name="email" type="email" autocomplete="username" placeholder="voce@exemplo.com" required>
+          </div>
+          <div class="field">
+            <label for="login-senha">Senha</label>
+            <input id="login-senha" name="password" type="password" autocomplete="current-password" placeholder="••••••••" required>
+          </div>
+          <button class="btn-primary" type="submit">Entrar</button>
+        </form>
+
+        <form id="form-cadastro" data-auth-panel="cadastro" hidden>
+          <div class="field">
+            <label for="cad-nome">Nome</label>
+            <input id="cad-nome" name="name" autocomplete="name" placeholder="Seu nome" required>
+          </div>
+          <div class="field">
+            <label for="cad-email">E-mail</label>
+            <input id="cad-email" name="email" type="email" autocomplete="off" placeholder="voce@exemplo.com" required>
+          </div>
+          <div class="field">
+            <label for="cad-senha">Senha</label>
+            <input id="cad-senha" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="Mínimo de 8 caracteres" required>
+          </div>
+          <button class="btn-primary" type="submit">Criar conta</button>
+          <p class="hint">Contas novas sempre têm o papel <code>USER</code>.</p>
         </form>
       </div>
 
-      <p id="salas-msg" class="mensagem" role="status" hidden></p>
-    </section>
-
-    <section class="cartao" aria-labelledby="titulo-reservas">
-      <h2 id="titulo-reservas"><span class="passo">3</span> Reservas</h2>
-
-      <p id="reservas-aviso" class="aviso">Entre na sua conta para reservar uma sala.</p>
-
-      <form id="form-reserva" hidden>
-        <h3>Nova reserva</h3>
-        <div class="linha">
-          <label>Sala
-            <select name="roomId" required>
-              <option value="">Selecione</option>
-            </select>
-          </label>
-          <label>Data <input name="date" type="date" required></label>
-          <label>Início
-            <select name="start" required></select>
-          </label>
-          <label>Fim
-            <select name="end" required></select>
-          </label>
+      <div class="view" id="view-app" hidden>
+        <div class="panel-head">
+          <div class="head-top">
+            <button id="sair" class="btn-link sair" type="button">Sair</button>
+            <div class="usuario">
+              <div class="usuario-info">
+                <div><strong id="usuario-nome"></strong> <span id="usuario-papel" class="tag"></span></div>
+                <div class="usuario-email" id="usuario-email"></div>
+              </div>
+            </div>
+          </div>
+          <div class="tabs" role="tablist">
+            <button class="tab" type="button" role="tab" data-tab="salas" aria-selected="true">Salas</button>
+            <button class="tab" type="button" role="tab" data-tab="reservar" aria-selected="false">Reservar</button>
+            <button class="tab" type="button" role="tab" data-tab="minhas" aria-selected="false">Minhas reservas</button>
+          </div>
         </div>
-        <button type="submit">Reservar</button>
-        <p class="dica">Horários de 30 em 30 minutos, das 07:00 às 22:00. A reserva fica no seu nome, definido pelo token.</p>
-      </form>
 
-      <p id="reservas-msg" class="mensagem" role="status" hidden></p>
+        <section data-panel="salas">
+          <p id="salas-msg" class="alert" role="status" hidden></p>
 
-      <div id="area-minhas-reservas" hidden>
-      <h3>Minhas reservas</h3>
+          <div class="section-head">
+            <div class="section-title">Salas e laboratórios</div>
+            <button id="atualizar" type="button" class="btn-link">Atualizar</button>
+          </div>
 
-      <p>
-        <button id="atualizar-reservas" type="button" class="secundario">
-          Atualizar minhas reservas
-        </button>
-      </p>
+          <ul class="lista" id="salas-lista"></ul>
+          <p id="salas-vazio" class="hint" hidden>Nenhuma sala cadastrada.</p>
 
-      <div class="tabela-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Sala</th>
-              <th>Início</th>
-              <th>Fim</th>
-              <th>Situação</th>
-              <th>Ação</th>
-            </tr>
-          </thead>
-          <tbody id="reservas-corpo"></tbody>
-        </table>
+          <div id="aviso-papel" class="nota" hidden>
+            Apenas administradores criam, editam e excluem salas.
+            <label class="check"><input id="mostrar-admin" type="checkbox"> Mostrar essas ações mesmo assim, para demonstrar o erro 403</label>
+          </div>
+
+          <form id="form-sala" hidden>
+            <div class="rule"></div>
+            <div class="section-title" id="form-sala-titulo">Nova sala</div>
+            <div class="grid-3">
+              <div class="field">
+                <label for="sala-numero">Número</label>
+                <input id="sala-numero" name="number" type="number" min="1" max="2147483647" placeholder="101" required>
+              </div>
+              <div class="field">
+                <label for="sala-tipo">Tipo</label>
+                <select id="sala-tipo" name="type" required>
+                  <option value="">Selecione</option>
+                  <option value="CLASSROOM">Sala de aula</option>
+                  <option value="LABORATORY">Laboratório</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="sala-ativa">Situação</label>
+                <select id="sala-ativa" name="active">
+                  <option value="true">Ativa</option>
+                  <option value="false">Inativa</option>
+                </select>
+              </div>
+            </div>
+            <button id="salvar-sala" class="btn-primary" type="submit">Criar sala</button>
+            <button id="cancelar-edicao" class="btn-ghost" type="button" hidden>Cancelar edição</button>
+          </form>
+        </section>
+
+        <section data-panel="reservar" hidden>
+          <p id="reservas-msg" class="alert" role="status" hidden></p>
+
+          <form id="form-reserva">
+            <div class="section-title">Nova reserva</div>
+            <div class="field">
+              <label for="res-sala">Sala</label>
+              <select id="res-sala" name="roomId" required>
+                <option value="">Selecione</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="res-data">Data</label>
+              <input id="res-data" name="date" type="date" required>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="res-inicio">Início</label>
+                <select id="res-inicio" name="start" required></select>
+              </div>
+              <div class="field">
+                <label for="res-fim">Fim</label>
+                <select id="res-fim" name="end" required></select>
+              </div>
+            </div>
+            <button class="btn-primary" type="submit">Reservar</button>
+            <p class="hint">Horários de 30 em 30 minutos, das 07:00 às 22:00, com duração de 30 minutos a 4 horas. A reserva fica no seu nome, definido pelo token.</p>
+          </form>
+        </section>
+
+        <section data-panel="minhas" hidden>
+          <p id="lista-reservas-msg" class="alert" role="status" hidden></p>
+          <div class="section-head">
+            <div class="section-title">Minhas reservas</div>
+            <button id="atualizar-reservas" type="button" class="btn-link">Atualizar</button>
+          </div>
+
+          <ul class="lista" id="reservas-lista"></ul>
+          <p id="reservas-vazio" class="hint" hidden>Você ainda não tem reservas.</p>
+
+          <form id="form-cancelar-reserva-admin" hidden>
+            <div class="rule"></div>
+            <div class="section-title">Cancelar reserva por ID <span class="tag admin">Admin</span></div>
+            <div class="field">
+              <label for="cancelar-id">ID da reserva</label>
+              <input id="cancelar-id" name="id" type="number" min="1" max="2147483647" placeholder="Ex.: 12" required>
+            </div>
+            <button class="btn-ghost danger" type="submit">Cancelar reserva</button>
+          </form>
+        </section>
       </div>
 
-      <p id="reservas-vazio" class="dica" hidden>Você ainda não tem reservas.</p>
-      <p id="lista-reservas-msg" class="mensagem" role="status" hidden></p>
-
-      <form id="form-cancelar-reserva-admin" hidden>
-        <h3>Cancelar reserva por ID</h3>
-        <label>
-          ID da reserva
-          <input name="id" type="number" min="1" max="2147483647" required>
-        </label>
-        <button type="submit" class="perigo">Cancelar reserva</button>
-      </form>
-    </div>
-
-    </section>
-
-    <section class="cartao" aria-labelledby="titulo-resposta">
-      <div class="cabecalho-secao">
-        <h2 id="titulo-resposta"><span class="passo">4</span> Resposta da API <span id="api-status" class="badge" role="status">Verificando API...</span></h2>
-        <button id="health" type="button" class="secundario">Verificar API</button>
-      </div>
-      <p id="resposta-linha" class="resposta-linha">Nenhuma requisição ainda. Use os botões acima.</p>
-      <pre id="resposta-corpo" aria-live="polite"></pre>
+      <details class="console">
+        <summary>Console da API</summary>
+        <div class="console-acoes">
+          <button id="health" type="button" class="btn-link">GET /health</button>
+          <button id="perfil" type="button" class="btn-link" hidden>GET /auth/me</button>
+        </div>
+        <p id="resposta-linha" class="resposta-linha">Nenhuma requisição ainda.</p>
+        <pre id="resposta-corpo" aria-live="polite"></pre>
+      </details>
     </section>
   </main>
 </body>
