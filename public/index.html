@@ -89,6 +89,7 @@
             <button class="tab" type="button" role="tab" data-tab="salas" aria-selected="true">Salas</button>
             <button class="tab" type="button" role="tab" data-tab="reservar" aria-selected="false">Reservar</button>
             <button class="tab" type="button" role="tab" data-tab="minhas" aria-selected="false">Minhas reservas</button>
+            <button class="tab" type="button" role="tab" data-tab="todas" aria-selected="false" id="aba-todas" hidden>Todas as reservas</button>
           </div>
         </div>
 
@@ -176,16 +177,17 @@
 
           <ul class="lista" id="reservas-lista"></ul>
           <p id="reservas-vazio" class="hint" hidden>Você ainda não tem reservas.</p>
+        </section>
 
-          <form id="form-cancelar-reserva-admin" hidden>
-            <div class="rule"></div>
-            <div class="section-title">Cancelar reserva por ID <span class="tag admin">Admin</span></div>
-            <div class="field">
-              <label for="cancelar-id">ID da reserva</label>
-              <input id="cancelar-id" name="id" type="number" min="1" max="2147483647" placeholder="Ex.: 12" required>
-            </div>
-            <button class="btn-ghost danger" type="submit">Cancelar reserva</button>
-          </form>
+        <section data-panel="todas" hidden>
+          <p id="todas-msg" class="alert" role="status" hidden></p>
+          <div class="section-head">
+            <div class="section-title">Todas as reservas</div>
+            <button id="atualizar-todas" type="button" class="btn-link">Atualizar</button>
+          </div>
+
+          <ul class="lista" id="todas-lista"></ul>
+          <p id="todas-vazio" class="hint" hidden>Nenhuma reserva cadastrada.</p>
         </section>
       </div>
 

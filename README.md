@@ -169,9 +169,28 @@ O par `type` + `number` é único. Criar uma sala duplicada retorna `409`.
 
 `PATCH` aceita qualquer subconjunto desses campos, exigindo ao menos um. Uma sala com reservas vinculadas não pode ser excluída (`409`). `id` e `number` aceitam no máximo `2147483647` (limite do `INT` do PostgreSQL); acima disso a resposta é `400`.
 
+### Reservas (`/reservations`)
+
+| Método  | Rota                       | Descrição                                   | Acesso                | Respostas                                |
+| ------- | -------------------------- | ------------------------------------------- | --------------------- | ---------------------------------------- |
+| `POST`  | `/reservations`            | Cria uma reserva para o usuário do token    | Logado                | `201`, `400`, `401`, `404`, `409`, `422` |
+| `GET`   | `/reservations/me`         | Lista as reservas do usuário do token       | Logado                | `200`, `401`                             |
+| `GET`   | `/reservations`            | Lista as reservas de todos os usuários      | `ADMIN`               | `200`, `401`, `403`                      |
+| `PATCH` | `/reservations/:id/cancel` | Cancela uma reserva                         | Dono da reserva ou `ADMIN` | `200`, `400`, `401`, `403`, `404`, `409` |
+
+Corpo de `POST /reservations`:
+
+```json
+{ "roomId": 1, "start": "2026-12-10T08:00:00Z", "end": "2026-12-10T10:00:00Z" }
+```
+
+- `start` e `end`: data e hora ISO 8601; a reserva dura de 30 minutos a 4 horas e não pode começar no passado
+- `404` se a sala não existe, `422` se a sala está inativa e `409` se já há reserva ativa no horário
+- `GET /reservations/me` e `GET /reservations` devolvem as reservas ordenadas pelo início, com os dados da sala (`room`). A listagem do administrador inclui também o usuário (`user`, com `id`, `name` e `email`)
+
 ### Demonstração (`/demo`)
 
-Com o servidor rodando, acesse `http://localhost:3000/demo`. A página estática em `public/` permite verificar a API, cadastrar, entrar (o token fica só em memória), consultar o perfil e executar o CRUD de salas, exibindo status e resposta de cada requisição. Criar, alterar e excluir salas exige entrar com um administrador.
+Com o servidor rodando, acesse `http://localhost:3000/demo`. A página estática em `public/` permite verificar a API, cadastrar, entrar (o token fica só em memória), consultar o perfil, executar o CRUD de salas e criar e cancelar reservas, exibindo status e resposta de cada requisição. Criar, alterar e excluir salas exige entrar com um administrador, que também vê a aba "Todas as reservas" com as reservas de todos os usuários.
 
 ### Formato de erro
 

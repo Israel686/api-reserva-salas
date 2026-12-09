@@ -11,7 +11,6 @@ const formLogin = $("form-login");
 const formCadastro = $("form-cadastro");
 const formSala = $("form-sala");
 const formReserva = $("form-reserva");
-const formCancelarReservaAdmin = $("form-cancelar-reserva-admin");
 let ultimaConsultaDeReservas = 0;
 
 const HORARIOS = [];
@@ -96,7 +95,7 @@ function mostrarMensagem(id, texto, tipo) {
 }
 
 function limparMensagens() {
-  for (const id of ["conta-msg", "salas-msg", "reservas-msg", "lista-reservas-msg"]) mostrarMensagem(id, "", "ok");
+  for (const id of ["conta-msg", "salas-msg", "reservas-msg", "lista-reservas-msg", "todas-msg"]) mostrarMensagem(id, "", "ok");
 }
 
 function saudacao() {
@@ -188,6 +187,7 @@ function selecionarAba(qual) {
   for (const painel of document.querySelectorAll("[data-panel]")) {
     painel.hidden = painel.dataset.panel !== qual;
   }
+  if (qual === "todas") carregarTodasReservas();
 }
 
 function atualizarTela() {
@@ -199,7 +199,7 @@ function atualizarTela() {
   $("perfil").hidden = !logado;
   $("badge-cadeado").toggleAttribute("hidden", logado);
   $("badge-calendario").toggleAttribute("hidden", !logado);
-  formCancelarReservaAdmin.hidden = !ehAdmin();
+  $("aba-todas").hidden = !ehAdmin();
 
   if (logado) {
     $("usuario-nome").textContent = estado.usuario.name;
@@ -230,7 +230,8 @@ function sair(motivo = "") {
   estado.reservas = [];
   $("reservas-lista").replaceChildren();
   $("reservas-vazio").hidden = true;
-  formCancelarReservaAdmin.reset();
+  $("todas-lista").replaceChildren();
+  $("todas-vazio").hidden = true;
   $("resposta-linha").className = "resposta-linha";
   $("resposta-linha").textContent = "Nenhuma requisição da sessão atual.";
   $("resposta-corpo").textContent = "";
@@ -455,7 +456,7 @@ function renderizarMinhasReservas(reservas) {
 
     const ativa = reserva.status === "ACTIVE";
     const lado = criar("div", "item-acoes");
-    lado.append(criar("span", `tag ${ativa ? "ok" : "off"}`, ativa ? "Ativa" : "Cancelada"));
+    lado.append(criar("span", `tag ${ativa ? "ok" : "erro"}`, ativa ? "Ativa" : "Cancelada"));
     if (ativa) lado.append(botaoLink("Cancelar", () => cancelarReserva(reserva.id), true));
 
     item.append(info, lado);
@@ -481,32 +482,66 @@ async function carregarMinhasReservas(exibirResposta = false) {
   atualizarPalco();
 }
 
-async function cancelarReserva(id) {
+function renderizarTodasReservas(reservas) {
+  const lista = $("todas-lista");
+  lista.replaceChildren();
+  $("todas-vazio").hidden = reservas.length > 0;
+
+  for (const reserva of reservas) {
+    const item = criar("li", "item");
+
+    const info = criar("div", "item-info");
+    info.append(
+      criar("div", "item-titulo", nomeDaSala(reserva.room)),
+      criar("div", "item-sub", `#${reserva.id} · ${formatarPeriodo(reserva.start, reserva.end)}`),
+      criar("div", "item-sub", `${reserva.user.name} · ${reserva.user.email}`),
+    );
+
+    const ativa = reserva.status === "ACTIVE";
+    const lado = criar("div", "item-acoes");
+    lado.append(criar("span", `tag ${ativa ? "ok" : "erro"}`, ativa ? "Ativa" : "Cancelada"));
+    if (ativa) lado.append(botaoLink("Cancelar", () => cancelarReserva(reserva.id, "todas-msg"), true));
+
+    item.append(info, lado);
+    lista.append(item);
+  }
+}
+
+async function carregarTodasReservas(exibirResposta = false) {
+  const token = estado.token;
+  if (!token || !ehAdmin()) return;
+  const resultado = await api("GET", "/reservations", undefined, exibirResposta);
+  if (token !== estado.token) return;
+
+  if (!resultado.ok) {
+    mostrarMensagem("todas-msg", resultado.mensagem || "Não foi possível carregar as reservas.", "erro");
+    return;
+  }
+
+  mostrarMensagem("todas-msg", "", "ok");
+  renderizarTodasReservas(resultado.dados);
+}
+
+async function cancelarReserva(id, mensagemId = "lista-reservas-msg") {
   if (!confirm(`Cancelar a reserva #${id}?`)) return;
 
   const token = estado.token;
   const resultado = await api("PATCH", `/reservations/${id}/cancel`);
   if (token !== estado.token) return;
 
-  const alvo = estado.aba === "minhas" ? "lista-reservas-msg" : "reservas-msg";
-
   if (!resultado.ok) {
-    mostrarMensagem(alvo, resultado.mensagem || "Não foi possível cancelar a reserva.", "erro");
-    if (resultado.status === 409) await carregarMinhasReservas();
+    if (resultado.status === 409) await Promise.all([carregarMinhasReservas(), carregarTodasReservas()]);
+    mostrarMensagem(mensagemId, resultado.mensagem || "Não foi possível cancelar a reserva.", "erro");
     return;
   }
 
-  mostrarMensagem(alvo, `Reserva #${id} cancelada.`, "ok");
-  formCancelarReservaAdmin.reset();
-  await carregarMinhasReservas();
+  await Promise.all([carregarMinhasReservas(), carregarTodasReservas()]);
+  mostrarMensagem(mensagemId, `Reserva #${id} cancelada.`, "ok");
 }
 
 $("atualizar-reservas").onclick = () => carregarMinhasReservas(true);
+$("atualizar-todas").onclick = () => carregarTodasReservas(true);
 $("atualizar").onclick = carregarSalas;
-formCancelarReservaAdmin.onsubmit = (evento) => {
-  evento.preventDefault();
-  return cancelarReserva(Number(new FormData(formCancelarReservaAdmin).get("id")));
-};
 
 formReserva.onsubmit = async (evento) => {
   evento.preventDefault();

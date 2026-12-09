@@ -393,6 +393,7 @@ button { font-family: inherit; }
 }
 .tag.ok    { color: var(--moss);   border-color: rgba(163, 196, 127, 0.4); }
 .tag.off   { color: var(--text-faint); }
+.tag.erro  { color: #ef5b50; border-color: rgba(239, 91, 80, 0.45); }
 .tag.admin { color: var(--amber);  border-color: rgba(227, 194, 122, 0.4); }
 .tag:empty { display: none; }
 
