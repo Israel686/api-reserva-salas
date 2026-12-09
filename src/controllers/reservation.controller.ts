@@ -9,6 +9,11 @@ export const reservationController = {
     res.status(201).json(reservation);
   },
 
+  async listAll(_req: Request, res: Response) {
+    const reservations = await reservationService.listAll();
+    res.status(200).json(reservations);
+  },
+
   async listMine(req: Request, res: Response) {
     const reservations = await reservationService.listMine(req.auth!.sub);
     res.status(200).json(reservations);

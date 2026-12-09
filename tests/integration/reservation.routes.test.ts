@@ -336,6 +336,72 @@ describe("GET /reservations/me", () => {
   });
 });
 
+function getAll(token?: string) {
+  const req = request(app).get("/reservations");
+  return token ? req.set("Authorization", `Bearer ${token}`) : req;
+}
+
+describe("GET /reservations", () => {
+  it("lista ao ADMIN as reservas de todos os usuários, ordenadas pelo início", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const first = await createUser();
+    const second = await createUser();
+    const later = await reservationFor(second.id, {
+      start: "2099-12-11T08:00:00.000Z",
+      end: "2099-12-11T09:00:00.000Z",
+    });
+    const earlier = await reservationFor(first.id);
+
+    const response = await getAll(signToken({ sub: admin.id, role: "ADMIN" }));
+
+    expect(response.status).toBe(200);
+    expect(response.body.map((r: { id: number }) => r.id)).toEqual([earlier.id, later.id]);
+    expect(response.body.map((r: { userId: number }) => r.userId)).toEqual([first.id, second.id]);
+  });
+
+  it("inclui os dados da sala e do usuário, sem expor a senha, e as reservas canceladas", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const user = await createUser({ name: "Maria", email: "maria@exemplo.com" });
+    const room = await createRoom({ number: 42, type: "LABORATORY" });
+    await reservationFor(user.id, { roomId: room.id, status: "CANCELLED" });
+
+    const response = await getAll(signToken({ sub: admin.id, role: "ADMIN" }));
+
+    expect(response.status).toBe(200);
+    expect(response.body).toHaveLength(1);
+    expect(response.body[0]).toMatchObject({
+      status: "CANCELLED",
+      room: { id: room.id, number: 42, type: "LABORATORY" },
+      user: { id: user.id, name: "Maria", email: "maria@exemplo.com" },
+    });
+    expect(response.body[0].user).not.toHaveProperty("passwordHash");
+  });
+
+  it("responde lista vazia quando não há reservas", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+
+    const response = await getAll(signToken({ sub: admin.id, role: "ADMIN" }));
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual([]);
+  });
+
+  it("responde 403 para um USER comum", async () => {
+    const { user, token } = await loggedUser();
+    await reservationFor(user.id);
+
+    const response = await getAll(token);
+
+    expect(response.status).toBe(403);
+  });
+
+  it("responde 401 sem token", async () => {
+    const response = await getAll();
+
+    expect(response.status).toBe(401);
+  });
+});
+
 describe("PATCH /reservations/:id/cancel", () => {
   it("o dono cancela a própria reserva e recebe 200 com status CANCELLED", async () => {
     const { user, token } = await loggedUser();

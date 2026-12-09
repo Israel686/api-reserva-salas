@@ -51,6 +51,16 @@ export const reservationRepository = {
     });
   },
 
+  findAll() {
+    return prisma.reservation.findMany({
+      orderBy: [{ start: "asc" }, { id: "asc" }],
+      include: {
+        room: { select: { id: true, number: true, type: true } },
+        user: { select: { id: true, name: true, email: true } },
+      },
+    });
+  },
+
   findById(id: number) {
     return prisma.reservation.findUnique({ where: { id } });
   },

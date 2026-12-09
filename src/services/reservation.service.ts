@@ -30,6 +30,10 @@ export const reservationService = {
     return reservationRepository.findByUser(userId);
   },
 
+  listAll() {
+    return reservationRepository.findAll();
+  },
+
   // 404 vem antes de 403: não dá para falar de permissão sobre algo que não existe.
   async cancel(id: number, auth: JwtPayload) {
     const reservation = await reservationRepository.findById(id);

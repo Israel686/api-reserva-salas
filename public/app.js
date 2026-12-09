@@ -1,6 +1,9 @@
-const estado = { token: "", usuario: null, salas: [], editandoId: null };
+const estado = { token: "", usuario: null, salas: [], reservas: [], editandoId: null, aba: "salas" };
 
 const TIPOS = { CLASSROOM: "Sala de aula", LABORATORY: "Laboratório" };
+
+const TITULO_PADRAO = "Reserva de Salas.";
+const SUBTITULO_PADRAO = "Interface de demonstração do backend";
 
 const $ = (id) => document.getElementById(id);
 
@@ -8,13 +11,15 @@ const formLogin = $("form-login");
 const formCadastro = $("form-cadastro");
 const formSala = $("form-sala");
 const formReserva = $("form-reserva");
+let ultimaConsultaDeReservas = 0;
 
 const HORARIOS = [];
 for (let minutos = 7 * 60; minutos <= 22 * 60; minutos += 30) {
   HORARIOS.push(`${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`);
 }
 
-async function api(metodo, rota, corpo) {
+async function api(metodo, rota, corpo, exibirResposta = true) {
+  const token = estado.token;
   const headers = {};
   if (corpo !== undefined) headers["Content-Type"] = "application/json";
   if (estado.token) headers.Authorization = `Bearer ${estado.token}`;
@@ -27,7 +32,7 @@ async function api(metodo, rota, corpo) {
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
     });
   } catch {
-    mostrarResposta(metodo, rota, null, null);
+    if (exibirResposta && estado.token === token) mostrarResposta(metodo, rota, null, null);
     return { ok: false, status: 0, dados: null, mensagem: "Não foi possível falar com a API. Verifique se ela está rodando." };
   }
 
@@ -40,10 +45,11 @@ async function api(metodo, rota, corpo) {
     }
   }
 
-  mostrarResposta(metodo, rota, resposta.status, dados, resposta.ok);
-
-  if (resposta.status === 401 && estado.token && rota !== "/auth/login") {
-    sair("Sua sessão expirou ou o token é inválido. Entre novamente.");
+  if (estado.token === token) {
+    if (resposta.status === 401 && token && rota !== "/auth/login") {
+      sair("Sua sessão expirou ou o token é inválido. Entre novamente.");
+    }
+    if (exibirResposta) mostrarResposta(metodo, rota, resposta.status, dados, resposta.ok);
   }
 
   return { ok: resposta.ok, status: resposta.status, dados, mensagem: mensagemDe(dados) };
@@ -84,29 +90,75 @@ function mostrarResposta(metodo, rota, status, dados, ok = false) {
 function mostrarMensagem(id, texto, tipo) {
   const elemento = $(id);
   elemento.textContent = texto;
-  elemento.className = `mensagem ${tipo}`;
+  elemento.dataset.kind = tipo;
   elemento.hidden = !texto;
 }
 
 function limparMensagens() {
-  mostrarMensagem("conta-msg", "", "ok");
-  mostrarMensagem("salas-msg", "", "ok");
-  mostrarMensagem("reservas-msg", "", "ok");
+  for (const id of ["conta-msg", "salas-msg", "reservas-msg", "lista-reservas-msg", "todas-msg"]) mostrarMensagem(id, "", "ok");
+}
+
+function saudacao() {
+  const hora = new Date().getHours();
+  if (hora < 12) return "Bom dia";
+  if (hora < 18) return "Boa tarde";
+  return "Boa noite";
+}
+
+function primeiroNome(nome) {
+  return nome.trim().split(/\s+/)[0];
+}
+
+let palcoAtual = { titulo: TITULO_PADRAO, meta: SUBTITULO_PADRAO };
+let palcoVersao = 0;
+
+function definirPalco(titulo, meta) {
+  if (palcoAtual.titulo === titulo && palcoAtual.meta === meta) return;
+  palcoAtual = { titulo, meta };
+  const versao = ++palcoVersao;
+
+  const elementos = [$("stage-titulo"), $("stage-meta")];
+  for (const el of elementos) el.dataset.phase = "leaving";
+
+  setTimeout(() => {
+    if (versao !== palcoVersao) return;
+    $("stage-titulo").textContent = titulo;
+    $("stage-meta").textContent = meta;
+    for (const el of elementos) {
+      el.dataset.phase = "entering";
+      void el.offsetWidth;
+    }
+    setTimeout(() => {
+      if (versao !== palcoVersao) return;
+      for (const el of elementos) delete el.dataset.phase;
+    }, 30);
+  }, 340);
+}
+
+function atualizarPalco() {
+  if (!estado.usuario) {
+    definirPalco(TITULO_PADRAO, SUBTITULO_PADRAO);
+    return;
+  }
+
+  const ativas = estado.salas.filter((sala) => sala.active).length;
+  const reservasAtivas = estado.reservas.filter((reserva) => reserva.status === "ACTIVE").length;
+  const plural = (n, singular, pluralTxt) => `${n} ${n === 1 ? singular : pluralTxt}`;
+
+  definirPalco(
+    `${saudacao()}, ${primeiroNome(estado.usuario.name)}`,
+    `${plural(ativas, "sala ativa", "salas ativas")} · ${plural(reservasAtivas, "reserva ativa", "reservas ativas")}`,
+  );
 }
 
 async function verificarApi() {
   const selo = $("api-status");
-  selo.textContent = "Verificando API...";
-  selo.className = "badge";
+  selo.dataset.state = "checking";
+  $("api-status-texto").textContent = "Verificando API";
 
   const resultado = await api("GET", "/health");
-  if (resultado.ok) {
-    selo.textContent = "API online";
-    selo.className = "badge ok";
-  } else {
-    selo.textContent = "API offline";
-    selo.className = "badge erro";
-  }
+  selo.dataset.state = resultado.ok ? "on" : "off";
+  $("api-status-texto").textContent = resultado.ok ? "API online" : "API offline";
 }
 
 function ehAdmin() {
@@ -117,15 +169,37 @@ function mostrarAcoesDeAdmin() {
   return ehAdmin() || $("mostrar-admin").checked;
 }
 
+function selecionarAbaAuth(qual) {
+  for (const aba of document.querySelectorAll("[data-auth]")) {
+    aba.setAttribute("aria-selected", String(aba.dataset.auth === qual));
+  }
+  formLogin.hidden = qual !== "login";
+  formCadastro.hidden = qual !== "cadastro";
+  mostrarMensagem("conta-msg", "", "ok");
+  atualizarPalco();
+}
+
+function selecionarAba(qual) {
+  estado.aba = qual;
+  for (const aba of document.querySelectorAll("[data-tab]")) {
+    aba.setAttribute("aria-selected", String(aba.dataset.tab === qual));
+  }
+  for (const painel of document.querySelectorAll("[data-panel]")) {
+    painel.hidden = painel.dataset.panel !== qual;
+  }
+  if (qual === "todas") carregarTodasReservas();
+}
+
 function atualizarTela() {
   const logado = Boolean(estado.usuario);
 
-  $("area-visitante").hidden = logado;
-  $("area-logado").hidden = !logado;
-  $("salas-aviso").hidden = logado;
-  $("area-salas").hidden = !logado;
-  $("reservas-aviso").hidden = logado;
-  formReserva.hidden = !logado;
+  $("shell").dataset.view = logado ? "app" : "auth";
+  $("view-auth").hidden = logado;
+  $("view-app").hidden = !logado;
+  $("perfil").hidden = !logado;
+  $("badge-cadeado").toggleAttribute("hidden", logado);
+  $("badge-calendario").toggleAttribute("hidden", !logado);
+  $("aba-todas").hidden = !ehAdmin();
 
   if (logado) {
     $("usuario-nome").textContent = estado.usuario.name;
@@ -133,10 +207,11 @@ function atualizarTela() {
 
     const papel = $("usuario-papel");
     papel.textContent = estado.usuario.role;
-    papel.className = `badge ${ehAdmin() ? "admin" : ""}`;
+    papel.className = `tag ${ehAdmin() ? "admin" : ""}`;
   }
 
   atualizarPermissoes();
+  atualizarPalco();
 }
 
 function atualizarPermissoes() {
@@ -144,7 +219,6 @@ function atualizarPermissoes() {
 
   $("aviso-papel").hidden = !estado.usuario || ehAdmin();
   formSala.hidden = !acoes;
-  $("coluna-acoes").hidden = !acoes;
 
   renderizarSalas();
 }
@@ -153,13 +227,26 @@ function sair(motivo = "") {
   estado.token = "";
   estado.usuario = null;
   estado.salas = [];
+  estado.reservas = [];
+  $("reservas-lista").replaceChildren();
+  $("reservas-vazio").hidden = true;
+  $("todas-lista").replaceChildren();
+  $("todas-vazio").hidden = true;
+  $("resposta-linha").className = "resposta-linha";
+  $("resposta-linha").textContent = "Nenhuma requisição da sessão atual.";
+  $("resposta-corpo").textContent = "";
   $("mostrar-admin").checked = false;
   prepararFormularioReserva();
   cancelarEdicao();
+  selecionarAba("salas");
+  selecionarAbaAuth("login");
   atualizarTela();
   limparMensagens();
   if (motivo) mostrarMensagem("conta-msg", motivo, "erro");
 }
+
+for (const aba of document.querySelectorAll("[data-auth]")) aba.onclick = () => selecionarAbaAuth(aba.dataset.auth);
+for (const aba of document.querySelectorAll("[data-tab]")) aba.onclick = () => selecionarAba(aba.dataset.tab);
 
 formLogin.onsubmit = async (evento) => {
   evento.preventDefault();
@@ -176,8 +263,9 @@ formLogin.onsubmit = async (evento) => {
   estado.token = resultado.dados.token;
   estado.usuario = resultado.dados.user;
   formLogin.reset();
+  selecionarAba("salas");
   atualizarTela();
-  await carregarSalas();
+  await Promise.all([carregarSalas(), carregarMinhasReservas()]);
 };
 
 formCadastro.onsubmit = async (evento) => {
@@ -193,14 +281,33 @@ formCadastro.onsubmit = async (evento) => {
   }
 
   formCadastro.reset();
+  selecionarAbaAuth("login");
   formLogin.elements.namedItem("email").value = resultado.dados.email;
   formLogin.elements.namedItem("password").focus();
-  mostrarMensagem("conta-msg", 'Conta criada. Agora entre com ela no formulário "Entrar".', "ok");
+  mostrarMensagem("conta-msg", "Conta criada. Agora é só entrar.", "ok");
 };
 
 $("perfil").onclick = () => api("GET", "/auth/me");
 $("sair").onclick = () => sair();
 $("health").onclick = verificarApi;
+
+function nomeDaSala(sala) {
+  return `${TIPOS[sala.type] ?? sala.type} ${sala.number}`;
+}
+
+function criar(tag, classe, texto) {
+  const elemento = document.createElement(tag);
+  if (classe) elemento.className = classe;
+  if (texto !== undefined) elemento.textContent = texto;
+  return elemento;
+}
+
+function botaoLink(texto, aoClicar, perigo = false) {
+  const elemento = criar("button", `btn-link${perigo ? " danger" : ""}`, texto);
+  elemento.type = "button";
+  elemento.onclick = aoClicar;
+  return elemento;
+}
 
 async function carregarSalas() {
   const resultado = await api("GET", "/rooms");
@@ -214,54 +321,32 @@ async function carregarSalas() {
 
   estado.salas = resultado.dados;
   renderizarSalas();
-}
-
-function celula(texto) {
-  const td = document.createElement("td");
-  td.textContent = texto;
-  return td;
-}
-
-function botao(texto, classe, aoClicar) {
-  const elemento = document.createElement("button");
-  elemento.type = "button";
-  elemento.textContent = texto;
-  elemento.className = `pequeno ${classe}`;
-  elemento.onclick = aoClicar;
-  return elemento;
+  atualizarPalco();
 }
 
 function renderizarSalas() {
   preencherSalasDaReserva();
 
-  const corpo = $("salas-corpo");
+  const lista = $("salas-lista");
   const acoes = mostrarAcoesDeAdmin();
 
-  corpo.replaceChildren();
+  lista.replaceChildren();
   $("salas-vazio").hidden = !estado.usuario || estado.salas.length > 0;
 
   for (const sala of estado.salas) {
-    const linha = document.createElement("tr");
-    if (sala.id === estado.editandoId) linha.className = "editando";
+    const item = criar("li", `item${sala.id === estado.editandoId ? " editando" : ""}`);
 
-    linha.append(
-      celula(sala.id),
-      celula(TIPOS[sala.type] ?? sala.type),
-      celula(sala.number),
-      celula(sala.active ? "Ativa" : "Inativa"),
-    );
+    const info = criar("div", "item-info");
+    info.append(criar("div", "item-titulo", nomeDaSala(sala)), criar("div", "item-sub", `ID ${sala.id}`));
 
+    const lado = criar("div", "item-acoes");
+    lado.append(criar("span", `tag ${sala.active ? "ok" : "off"}`, sala.active ? "Ativa" : "Inativa"));
     if (acoes) {
-      const colunaAcoes = document.createElement("td");
-      colunaAcoes.className = "acoes";
-      colunaAcoes.append(
-        botao("Editar", "secundario", () => iniciarEdicao(sala)),
-        botao("Excluir", "perigo", () => excluirSala(sala)),
-      );
-      linha.append(colunaAcoes);
+      lado.append(botaoLink("Editar", () => iniciarEdicao(sala)), botaoLink("Excluir", () => excluirSala(sala), true));
     }
 
-    corpo.append(linha);
+    item.append(info, lado);
+    lista.append(item);
   }
 }
 
@@ -311,8 +396,7 @@ formSala.onsubmit = async (evento) => {
 };
 
 async function excluirSala(sala) {
-  const nome = `${TIPOS[sala.type] ?? sala.type} ${sala.number}`;
-  if (!confirm(`Excluir "${nome}"? Esta ação não pode ser desfeita.`)) return;
+  if (!confirm(`Excluir "${nomeDaSala(sala)}"? Esta ação não pode ser desfeita.`)) return;
 
   const resultado = await api("DELETE", `/rooms/${sala.id}`);
 
@@ -324,10 +408,6 @@ async function excluirSala(sala) {
   if (estado.editandoId === sala.id) cancelarEdicao();
   mostrarMensagem("salas-msg", "Sala excluída.", "ok");
   await carregarSalas();
-}
-
-function nomeDaSala(sala) {
-  return `${TIPOS[sala.type] ?? sala.type} ${sala.number}`;
 }
 
 function preencherSalasDaReserva() {
@@ -354,6 +434,115 @@ function formatarDataHora(iso) {
   return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 }
 
+function formatarPeriodo(inicio, fim) {
+  const data = new Date(inicio).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
+  const hora = (iso) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return `${data} · ${hora(inicio)} → ${hora(fim)}`;
+}
+
+function renderizarMinhasReservas(reservas) {
+  const lista = $("reservas-lista");
+  lista.replaceChildren();
+  $("reservas-vazio").hidden = reservas.length > 0;
+
+  for (const reserva of reservas) {
+    const item = criar("li", "item");
+
+    const info = criar("div", "item-info");
+    info.append(
+      criar("div", "item-titulo", nomeDaSala(reserva.room)),
+      criar("div", "item-sub", `#${reserva.id} · ${formatarPeriodo(reserva.start, reserva.end)}`),
+    );
+
+    const ativa = reserva.status === "ACTIVE";
+    const lado = criar("div", "item-acoes");
+    lado.append(criar("span", `tag ${ativa ? "ok" : "erro"}`, ativa ? "Ativa" : "Cancelada"));
+    if (ativa) lado.append(botaoLink("Cancelar", () => cancelarReserva(reserva.id), true));
+
+    item.append(info, lado);
+    lista.append(item);
+  }
+}
+
+async function carregarMinhasReservas(exibirResposta = false) {
+  const token = estado.token;
+  if (!token) return;
+  const consulta = ++ultimaConsultaDeReservas;
+  const resultado = await api("GET", "/reservations/me", undefined, exibirResposta);
+  if (token !== estado.token || consulta !== ultimaConsultaDeReservas) return;
+
+  if (!resultado.ok) {
+    mostrarMensagem("lista-reservas-msg", resultado.mensagem || "Não foi possível carregar suas reservas.", "erro");
+    return;
+  }
+
+  mostrarMensagem("lista-reservas-msg", "", "ok");
+  estado.reservas = resultado.dados;
+  renderizarMinhasReservas(resultado.dados);
+  atualizarPalco();
+}
+
+function renderizarTodasReservas(reservas) {
+  const lista = $("todas-lista");
+  lista.replaceChildren();
+  $("todas-vazio").hidden = reservas.length > 0;
+
+  for (const reserva of reservas) {
+    const item = criar("li", "item");
+
+    const info = criar("div", "item-info");
+    info.append(
+      criar("div", "item-titulo", nomeDaSala(reserva.room)),
+      criar("div", "item-sub", `#${reserva.id} · ${formatarPeriodo(reserva.start, reserva.end)}`),
+      criar("div", "item-sub", `${reserva.user.name} · ${reserva.user.email}`),
+    );
+
+    const ativa = reserva.status === "ACTIVE";
+    const lado = criar("div", "item-acoes");
+    lado.append(criar("span", `tag ${ativa ? "ok" : "erro"}`, ativa ? "Ativa" : "Cancelada"));
+    if (ativa) lado.append(botaoLink("Cancelar", () => cancelarReserva(reserva.id, "todas-msg"), true));
+
+    item.append(info, lado);
+    lista.append(item);
+  }
+}
+
+async function carregarTodasReservas(exibirResposta = false) {
+  const token = estado.token;
+  if (!token || !ehAdmin()) return;
+  const resultado = await api("GET", "/reservations", undefined, exibirResposta);
+  if (token !== estado.token) return;
+
+  if (!resultado.ok) {
+    mostrarMensagem("todas-msg", resultado.mensagem || "Não foi possível carregar as reservas.", "erro");
+    return;
+  }
+
+  mostrarMensagem("todas-msg", "", "ok");
+  renderizarTodasReservas(resultado.dados);
+}
+
+async function cancelarReserva(id, mensagemId = "lista-reservas-msg") {
+  if (!confirm(`Cancelar a reserva #${id}?`)) return;
+
+  const token = estado.token;
+  const resultado = await api("PATCH", `/reservations/${id}/cancel`);
+  if (token !== estado.token) return;
+
+  if (!resultado.ok) {
+    if (resultado.status === 409) await Promise.all([carregarMinhasReservas(), carregarTodasReservas()]);
+    mostrarMensagem(mensagemId, resultado.mensagem || "Não foi possível cancelar a reserva.", "erro");
+    return;
+  }
+
+  await Promise.all([carregarMinhasReservas(), carregarTodasReservas()]);
+  mostrarMensagem(mensagemId, `Reserva #${id} cancelada.`, "ok");
+}
+
+$("atualizar-reservas").onclick = () => carregarMinhasReservas(true);
+$("atualizar-todas").onclick = () => carregarTodasReservas(true);
+$("atualizar").onclick = carregarSalas;
+
 formReserva.onsubmit = async (evento) => {
   evento.preventDefault();
   mostrarMensagem("reservas-msg", "", "ok");
@@ -365,7 +554,9 @@ formReserva.onsubmit = async (evento) => {
     end: new Date(`${date}T${end}`).toISOString(),
   };
 
+  const token = estado.token;
   const resultado = await api("POST", "/reservations", corpo);
+  if (token !== estado.token) return;
 
   if (!resultado.ok) {
     mostrarMensagem("reservas-msg", resultado.mensagem || "Não foi possível criar a reserva.", "erro");
@@ -380,12 +571,22 @@ formReserva.onsubmit = async (evento) => {
     "ok",
   );
   prepararFormularioReserva();
+  await carregarMinhasReservas();
 };
 
 function hoje() {
   const agora = new Date();
   const local = new Date(agora.getTime() - agora.getTimezoneOffset() * 60000);
   return local.toISOString().slice(0, 10);
+}
+
+function dataPadrao() {
+  const agora = new Date();
+  const ultimoInicio = emMinutos(HORARIOS[HORARIOS.length - 2]);
+  if (agora.getHours() * 60 + agora.getMinutes() < ultimoInicio) return hoje();
+
+  const amanha = new Date(agora.getTime() + 24 * 3600 * 1000 - agora.getTimezoneOffset() * 60000);
+  return amanha.toISOString().slice(0, 10);
 }
 
 function opcoesDeHorario(seletor, horarios, preferido) {
@@ -447,7 +648,7 @@ function prepararFormularioReserva() {
   formReserva.reset();
   const data = formReserva.elements.namedItem("date");
   data.min = hoje();
-  data.value = hoje();
+  data.value = dataPadrao();
   formReserva.elements.namedItem("start").replaceChildren();
   formReserva.elements.namedItem("end").replaceChildren();
   atualizarHorariosDeInicio();
@@ -460,7 +661,6 @@ formReserva.elements.namedItem("date").onchange = () => {
 };
 formReserva.elements.namedItem("start").onchange = atualizarHorariosDeFim;
 
-$("atualizar").onclick = carregarSalas;
 $("cancelar-edicao").onclick = cancelarEdicao;
 $("mostrar-admin").onchange = atualizarPermissoes;
 
